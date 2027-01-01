@@ -79,6 +79,9 @@ func relative(name string) bool {
 	return strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../")
 }
 
+// Named finds the file that someone names elsewhere than in Markdown, as in a [[link]].
+func (idx *Index) Named(source, name string) string { return idx.resolve(source, name, true) }
+
 // resolve has to find what resolve in web/src/vault/links.ts finds.
 func (idx *Index) resolve(source, name string, wiki bool) string {
 	var p, sibling string

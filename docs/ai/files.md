@@ -1,6 +1,6 @@
 ---
 title: Read and edit files together
-description: Open a PDF, an Office file, an e-book, a table, a canvas or a code file over your Folio note or on its own page, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
+description: Open a PDF, an Office file, an e-book, a table, a sheet, a canvas or a code file over your Folio note or on its own page, with the chat beside it. Ask about it, highlight, let AI change it, and work with what is in a ZIP file.
 ---
 
 Open a file as large as the page, with the chat beside it. The assistant knows which file and which page you look at.
@@ -9,7 +9,7 @@ Open a file as large as the page, with the chat beside it. The assistant knows w
 
 ## Open a file
 
-Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. For other files, the button is **Expand table**, **Expand canvas**, **Expand file** or **Expand page**. You can also double-click a PDF or a canvas, or follow a link to a file.
+Rest the mouse on the file in the note, or tap it, and choose **Expand PDF**. For other files, the button is **Expand table**, **Expand sheet**, **Expand canvas**, **Expand file** or **Expand page**. You can also double-click a PDF, a sheet or a canvas, or follow a link to a file.
 
 Without its note, a file opens on **a page of its own**: click a link to it in a [chat beside your notes](chat.md#work-on-several-notes-from-one-chat), or choose it in the sidebar, where [Show hidden](../organize/files-and-search.md#hide-files-and-folders) brings the attachments. The chat stays beside it if you came from one. All of this page works there too, except [highlights](#highlight-in-a-pdf), which need a note to go into.
 
@@ -18,6 +18,7 @@ Without its note, a file opens on **a page of its own**: click a link to it in a
 | PDF | Read, zoom, search, and highlight |
 | [Word, Excel, PowerPoint or e-book](#office-files-and-e-books) | Read and search |
 | [CSV table](../write/text-files.md#tables) | Change cells, rows and columns |
+| [Sheet](../write/sheets.md) | Calculate, format, add rows and tabs, and search |
 | [Canvas](../write/canvases.md) | Draw |
 | [Text or code](../write/text-files.md#text-and-code) | Write and search |
 | [Web page](../write/interactive-html.md) | Use it with more room |
@@ -43,6 +44,7 @@ A [label and a preview](chat.md#point-to-something) appear in your message, and 
 | A PDF, a text file, a Word file, slides or an e-book | Select words and choose **Chat** |
 | A PDF, for a figure, a formula or a scan | Choose **Frame an area** at the top, and drag a frame around it |
 | A CSV table or an Excel file | Click a cell and choose **Add to chat** at the top |
+| A sheet | Select cells and choose **Add to chat** at the top |
 | A canvas | Select shapes and choose **Add to chat** at the top |
 
 Then ask: “What could be the reason for this?” The assistant gets the text of the whole file with it, up to about 25 pages, and searches in longer ones. With a frame, it sees the detail and the whole page.
@@ -54,6 +56,7 @@ What you have not sent yet is blue on the page. The places of your last message 
 Say what you want in the open file:
 
 - “Add a column with the difference” in a table
+- “Show these in euros” in a sheet, with some cells selected
 - “Return 0 for an empty list” in a script
 - “Make this green” on a canvas, with a shape selected
 

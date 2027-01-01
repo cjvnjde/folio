@@ -9,6 +9,8 @@ export const audioPath = /\.(mp3|m4a|aac|wav|oga|ogg|flac|opus)$/i
 export const picturePath = new RegExp(`${imagePath.source}|${videoPath.source}`, 'i')
 /** A canvas, in the format of Excalidraw. */
 export const canvasPath = /\.excalidraw$/i
+/** A spreadsheet of Folio itself. Its format is in editor/sheet/sheetFile.ts. */
+export const sheetPath = /\.sheet$/i
 /** A web page, which shows in a frame of its own. */
 export const htmlPath = /\.html?$/i
 export const pdfPath = /\.pdf$/i
@@ -37,7 +39,10 @@ export const largestPdf = 64 * 1024 ** 2
 export const largestPicture = 32 * 1024 ** 2
 /** A table in a text file. */
 export const tablePath = /\.(?:csv|tsv)$/i
-/** Text and code. The server has the same list: see TextPath in internal/vault/text.go. */
+/**
+ * Text and code. The server has the same list, and sheets, which show in their own way here: see
+ * TextPath in internal/vault/text.go.
+ */
 export const textPath = new RegExp(
   '(?:\\.(?:' +
     'txt|log|rst|tex|bib|ris|csl|org|json|jsonc|jsonl|yaml|yml|toml|xml|ini|cfg|conf|mdx|css|scss|sass|less|js|jsx|mjs|cjs|' +
@@ -57,7 +62,9 @@ export function textLook({ path, size }: { path: string; size: number }) {
 
 /** Whether a note shows such a file when it is added, instead of a link to it. */
 export const showsInNote = (path: string) =>
-  [picturePath, audioPath, canvasPath, htmlPath, tablePath, textPath].some((type) => type.test(path))
+  [picturePath, audioPath, canvasPath, sheetPath, htmlPath, tablePath, textPath].some((type) =>
+    type.test(path),
+  )
 
 /** Whether a note can show what is in such a file, or only its name. */
 export const hasPreview = (file: { path: string; size: number }) =>

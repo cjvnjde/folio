@@ -7,6 +7,7 @@ import {
   documentKind,
   htmlPath,
   pdfPath,
+  sheetPath,
   textLook,
   type DocumentKind,
 } from '../../vault/fileTypes'
@@ -16,13 +17,14 @@ import { coverNote, drawOpening, openPage } from '../parts/Opening'
 import { workspace } from '../text/presentation'
 import { openCanvas, openCanvasPage } from '../whiteboard/whiteboard'
 
-type FileKind = 'canvas' | 'PDF' | 'table' | 'file' | 'page' | DocumentKind
+type FileKind = 'canvas' | 'sheet' | 'PDF' | 'table' | 'file' | 'page' | DocumentKind
 
 /** What a file is that opens at full size, to read it or to work on it. */
 export function fullKind(entry: Pick<Entry, 'kind' | 'path' | 'size'>): FileKind | undefined {
   const { kind, path } = entry
   if (kind !== 'asset') return
   if (canvasPath.test(path)) return 'canvas'
+  if (sheetPath.test(path)) return 'sheet'
   if (pdfPath.test(path)) return 'PDF'
   if (htmlPath.test(path)) return 'page'
   const look = textLook(entry)
@@ -85,8 +87,8 @@ export function openFilePage(host: HTMLElement, entry: Entry, props: () => FileP
 }
 
 /** Opens a file that a block of a note shows. */
-export function expand(block: HTMLElement, entry: Entry, shown?: Shown) {
+export function expand(block: HTMLElement, entry: Entry, shown?: Shown, place?: FilePlace) {
   const editor = block.closest<HTMLElement>('.cm-editor')
   const note = editor && EditorView.findFromDOM(editor)
-  if (note) void openFile(note, entry, undefined, shown)
+  if (note) void openFile(note, entry, place, shown)
 }

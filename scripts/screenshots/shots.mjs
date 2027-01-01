@@ -2,7 +2,7 @@
 // the area to keep, or nothing for the whole window.
 import { chosen } from './app.mjs'
 import { sleep } from './rig.mjs'
-import { reading, tasks, thesis } from './vault.mjs'
+import { costs, reading, tasks, thesis } from './vault.mjs'
 
 const folders = ['Automations', 'Journal', 'Photography', 'Plans', 'Skills', 'Templates', 'Thesis', 'Trips']
 
@@ -476,6 +476,34 @@ export const shots = {
       await sleep(400)
       await page.click('.fr-block-tools button', 'Fit')
       await sleep(700)
+      await page.blur()
+      await park(page)
+    },
+  },
+  sheet: {
+    size: small,
+    more: costs,
+    async take(page) {
+      await open(page, 'Trips/Weekend costs', alone)
+      await page.wait(`document.querySelector('.drawn-sheet-window table')`)
+      await page.hover('.fr-widget')
+      await sleep(400)
+      await page.click('[aria-label="Expand sheet"]')
+      await page.wait(`document.querySelector('.ic-worksheet-cell-outline')`)
+      await sleep(1000)
+      // The sum. The mouse stays there, because the tools at the top have tooltips.
+      const [x, y] = await page.box('.ic-worksheet-sheet-container')
+      await page.drag(x + 560, y + 268, x + 561, y + 268)
+      await sleep(400)
+    },
+  },
+  'sheet-in-note': {
+    size: small,
+    more: costs,
+    async take(page) {
+      await open(page, 'Trips/Weekend costs', alone)
+      await page.wait(`document.querySelector('.drawn-sheet-window table')`)
+      await sleep(1500)
       await page.blur()
       await park(page)
     },

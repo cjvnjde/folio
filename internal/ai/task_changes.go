@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"folio/internal/sheet"
 	"folio/internal/templates"
 	"folio/internal/tools"
 	"folio/internal/vault"
@@ -29,8 +30,8 @@ func (t target) holds(name string) bool {
 }
 
 // limited are the changes of a scheduled run. Like those of a message they are
-// kept until the run is over, but only new text in the target is possible: no
-// deleting, moving, comments or drawing.
+// kept until the run is over, but only new text in the target is possible, also in
+// sheets: no deleting, moving, comments or drawing.
 type limited struct {
 	recorder
 	target target
@@ -55,12 +56,19 @@ func (l limited) Begin(tool string, args any, on tools.Target) (*tools.Change, t
 func (l limited) Apply(ch *tools.Change) (tools.Fields, error) {
 	switch ch.Kind {
 	case vault.OpKindEdit:
+	case vault.OpKindAsset:
+		if !sheet.Is(ch.Path) || ch.Copy != nil || ch.Outside {
+			return nil, problem("unsupported", "A scheduled task can only write notes and sheets.")
+		}
+		if !l.target.holds(ch.Path) {
+			return nil, l.refusal()
+		}
 	case vault.OpKindCreate:
 		if !l.target.holds(ch.Path) || l.target.page && ch.FileKind != vault.KindNote {
 			return nil, l.refusal()
 		}
 	default:
-		return nil, problem("unsupported", "A scheduled task can only write notes.")
+		return nil, problem("unsupported", "A scheduled task can only write notes and sheets.")
 	}
 	if ch.Kind == vault.OpKindEdit || ch.FileKind == vault.KindNote {
 		if words := wordsIn(ch.Text); words != wordsIn(ch.Before.Text) && !l.fromTemplate(ch, words) {
@@ -104,7 +112,7 @@ func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err
 		made++
 		op.OpID = fmt.Sprintf("%s-%d", w.ID, made)
 		op.DeviceID, op.DeviceSequence, op.EditedAt = "task-"+task, now.UnixMicro()+int64(made), s.tasks.now().UTC()
-		if op.Kind == vault.OpKindEdit {
+		if op.BaseRevision > 0 {
 			op.EditedAt = now.UTC() // What the owner wrote since the run began is newer.
 		}
 		op.Source = vault.SourceTask
@@ -140,6 +148,8 @@ func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err
 			op.FileKind = vault.KindFolder
 		case ChangeKindCreateNote:
 			op.FileKind, op.Text = vault.KindNote, w.drafts[step.id].Text
+		case ChangeKindCreateFile:
+			op.Kind, op.Data = vault.OpKindAsset, []byte(w.drafts[step.id].Text)
 		default:
 			return pages, errVault
 		}
@@ -159,11 +169,16 @@ func (s *Service) keep(w *work, task string, now time.Time) (pages []string, err
 			return pages, fmt.Errorf("%s was moved or deleted during the run.", d.Path)
 		}
 		op := vault.Operation{Kind: vault.OpKindEdit, EntityID: d.ID, Path: d.Path, Text: d.Text, BaseRevision: d.Revision, BaseText: &d.saved}
+		if d.Kind == vault.KindAsset {
+			op.Kind, op.Text, op.BaseText, op.Data = vault.OpKindAsset, "", nil, []byte(d.Text)
+		}
 		op.RestrictedFolder = folder
 		if err := apply(op); err != nil {
 			return pages, err
 		}
-		pages = append(pages, d.ID)
+		if d.Kind == vault.KindNote {
+			pages = append(pages, d.ID)
+		}
 	}
 	return pages, nil
 }

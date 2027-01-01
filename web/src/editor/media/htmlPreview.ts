@@ -41,6 +41,16 @@ function syncTheme() {
 
 type ConnectData = () => MessagePort | undefined
 
+// The HTML that the owner clicked or typed in last, with the port for its data, until they work
+// outside of it. HTML can take the focus on its own, but it can't click or type in itself.
+let used: { frame: HTMLIFrameElement; data?: MessagePort } | undefined
+function leave() {
+  used = undefined
+}
+
+/** Whether the owner works in the HTML that got this port. */
+export const isUsed = (data: MessagePort) => used?.data === data && document.activeElement === used.frame
+
 function connect(
   frame: HTMLIFrameElement,
   folioHTML: string,
@@ -65,11 +75,15 @@ function connect(
       frame.classList.remove('fr-measuring')
     }
   }
-  // Editing has its own send-only capability in the bootstrap, never shared
-  // with the measurement or theme callbacks in the untrusted document.
+  // What the owner does has its own send-only capability in the bootstrap, never
+  // shared with the measurement or theme callbacks in the untrusted document.
   const gesture = new MessageChannel()
-  gesture.port1.onmessage = () => {
-    if (document.activeElement === frame && navigator.userActivation.isActive)
+  gesture.port1.onmessage = ({ data: what }) => {
+    if (what === 'used') {
+      used = { frame, data }
+      // The window gets the focus back when it leaves the frame.
+      window.addEventListener('focus', leave, { once: true })
+    } else if (document.activeElement === frame && navigator.userActivation.isActive)
       frame.dispatchEvent(new Event('folio-edit-source'))
   }
   const ports = [port2, gesture.port2]

@@ -583,6 +583,90 @@ There are no measurements in winter, and none at a large lake.
   'Thesis/assets/Moreau 2022.pdf': { from: join(import.meta.dirname, 'art/photographers-study.pdf') },
 }
 
+const costRow = (row, what, date, people, price) => ({
+  [`A${row}`]: what,
+  [`B${row}`]: date,
+  [`C${row}`]: people,
+  [`D${row}`]: price,
+  [`E${row}`]: `=C${row}*D${row}`,
+})
+const costSheet = {
+  type: 'folio-sheet',
+  version: 1,
+  locale: 'en',
+  timezone: 'UTC',
+  tabs: [
+    {
+      id: 'costs',
+      name: 'Costs',
+      frozenRows: 3,
+      columns: { A: 190, B: 110, 'C:E': 90 },
+      rows: { 1: 34 },
+      merged: ['A1:E1'],
+      cells: {
+        A1: 'Weekend at the lake',
+        ...{ A3: 'What', B3: 'Date', C3: 'People', D3: 'Price', E3: 'Total' },
+        ...costRow(4, 'Cabin', '2026-09-18', 4, 62),
+        ...costRow(5, 'Train', '2026-09-18', 4, 38.5),
+        ...costRow(6, 'Boat', '2026-09-19', 2, 24),
+        ...costRow(7, 'Dinner at the boat house', '2026-09-19', 4, 31),
+        ...costRow(8, 'Map and guide', '2026-09-20', 1, 18.9),
+        A10: 'Sum',
+        E10: '=SUM(E4:E8)',
+        A11: 'For each of us',
+        E11: '=E10/4',
+      },
+      links: { A4: '[[Alpine escape]]' },
+      looks: {
+        'A1:E1': { bold: true, size: 16, align: 'center' },
+        'A3:E3': { bold: true, fill: '#e6f0ff', color: '#1d4f91', border: { bottom: 'thin #2876dc' } },
+        'B4:B8': { format: 'ddd, d mmm' },
+        'D4:E11': { format: '"€"#,##0.00' },
+        'A10:E10': { bold: true, border: { top: 'thin #2876dc' } },
+      },
+    },
+    { id: 'gear', name: 'Gear', cells: { A1: 'Headlamp', B1: 2 } },
+  ],
+}
+
+/** A note with a sheet, and HTML that reads it. Only its own pictures have it. */
+export const costs = {
+  'Trips/Weekend costs.md': {
+    text: `What the weekend costs, and what is the most of it.
+
+![Costs](assets/Costs.sheet)
+
+\`\`\`html-embed
+<div id="bars"></div>
+<style>
+  #bars { display: grid; gap: 8px; }
+  #bars > div { display: grid; grid-template-columns: 180px 1fr 60px; align-items: center; }
+  #bars i { height: 14px; border-radius: 4px; background: var(--folio-accent); }
+  #bars b { font-weight: 500; text-align: right; }
+</style>
+<script>
+  folio.watchSheet('Costs', 'Costs!A4:E8', (cells) => {
+    const rows = cells?.values ?? []
+    const most = Math.max(...rows.map((row) => row[4]))
+    document.querySelector('#bars').replaceChildren(
+      ...rows.map((row) => {
+        const line = document.createElement('div')
+        const [name, bar, total] = ['span', 'i', 'b'].map((tag) => document.createElement(tag))
+        name.textContent = row[0]
+        bar.style.width = (row[4] / most) * 100 + '%'
+        total.textContent = '€' + Math.round(row[4])
+        line.append(name, bar, total)
+        return line
+      }),
+    )
+  })
+</script>
+\`\`\`
+`,
+  },
+  'Trips/assets/Costs.sheet': { text: JSON.stringify(costSheet, null, 2) },
+}
+
 /** Automations. Only their own pictures have them, because they show in the sidebar. */
 export const tasks = {
   'Automations/Open tasks.md': `---

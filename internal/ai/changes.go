@@ -125,10 +125,18 @@ func (r recorder) Apply(ch *tools.Change) (tools.Fields, error) {
 		return out, nil
 	case vault.OpKindAsset:
 		out["path"] = ch.Path
-		if ch.Copy == nil {
+		switch {
+		case ch.Copy != nil:
+			return out, r.copy(ch)
+		case ch.Before.ID != "":
 			return out, r.write(ch)
 		}
-		return out, r.copy(ch)
+		r.create(ch, vault.KindAsset, VaultAction{Kind: ChangeKindCreateFile, Path: ch.Path})
+		d := newDraft(vault.Document{Entry: r.entries[ch.EntityID], Text: string(ch.Data)})
+		d.Size = int64(len(ch.Data))
+		r.drafts[ch.EntityID] = d
+		r.setEntry(d.Entry)
+		return out, nil
 	case vault.OpKindEdit:
 		if len(ch.Edits) == 0 {
 			out["unchanged"] = true
@@ -301,6 +309,11 @@ func (c *changes) icon(note string, icon vault.Icon) {
 	if _, has := c.at(vault.IconPath(note)); has || len(icon.Data) > 0 {
 		c.icons[note] = icon
 	}
+}
+
+// writesFile tells whether the run makes a text file, which then gets all of its text at once.
+func (c *changes) writesFile(id string) bool {
+	return slices.ContainsFunc(c.steps, func(s *step) bool { return s.id == id && s.Kind == ChangeKindCreateFile })
 }
 
 // made is the step that makes a new file.
@@ -557,7 +570,7 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 	back := map[string]bool{}
 	for _, s := range c.steps {
 		switch s.Kind {
-		case ChangeKindCreateNote:
+		case ChangeKindCreateNote, ChangeKindCreateFile:
 			if d := c.drafts[s.id]; d != nil {
 				s.Text = &d.Text
 			}
@@ -601,7 +614,7 @@ func (c *changes) todo() (edits []ProposedEdit, actions []step) {
 		if e.Deleted {
 			continue
 		}
-		if _, back := c.older[id]; e.Kind == vault.KindAsset && len(d.edits) > 0 && !back {
+		if _, back := c.older[id]; e.Kind == vault.KindAsset && len(d.edits) > 0 && !back && !c.writesFile(id) {
 			action := c.target(ChangeKindEditFile, e)
 			action.Edits = d.proposed()
 			actions = append(actions, step{action, id})

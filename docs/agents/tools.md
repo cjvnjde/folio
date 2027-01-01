@@ -1,6 +1,6 @@
 ---
 title: Tools for agents
-description: Reference of all MCP tools of Folio for reading, writing, commenting, canvases, files and maintenance, with their fields and scopes.
+description: Reference of all MCP tools of Folio for reading, writing, commenting, canvases, sheets, files and maintenance, with their fields and scopes.
 ---
 
 These are the tools that a [connected agent](connect.md) has. You don't have to know them to use one. They help you to write instructions, or a client of your own. `tools/list` returns the exact schemas.
@@ -25,7 +25,7 @@ These need `read`. `guide` and `help` work with every grant.
 
 | Tool | Fields | Returns |
 | --- | --- | --- |
-| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about automations, `skills` about creating and editing skills, `research` about finding and checking sources, `icons` about icons of notes, and `collapse` about collapsing sections |
+| `guide` | `topic?` | How to work with Folio. Without a topic: what Folio adds to Markdown. An agent should read that once before it writes. `canvas` is about drawing, `sheets` about spreadsheets, `widgets` about interactive HTML, `comments` about working with comments, `views` about lists, boards and calendars of other notes, `charts` about charts of a table, `schedule` about automations, `skills` about creating and editing skills, `research` about finding and checking sources, `icons` about icons of notes, and `collapse` about collapsing sections |
 | `help` | `page?` | These docs, for questions about how to use Folio or set it up. Without a page: the list of pages |
 | `list` | `folder?, offset?` | Folders, notes and files, or what is in a [ZIP](#zip-files) |
 | `lookup` | `path` | One entry with its ID and revision |
@@ -39,7 +39,7 @@ These need `read`. `guide` and `help` work with every grant.
 | `outline` | `id, offset?` | Headings (with `line` and `endLine`) and [collapsible blocks](../write/formatting.md#collapsible-text), and which of them are `collapsed` |
 | `backlinks` | `id, offset?` | Notes that link here |
 | `outbound_links` | `id, offset?` | What the note links to |
-| `read_asset` | `id, offset?, expectedRevision?, revision?, lines?, page?, find?, show?, sheet?, range?, formulas?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF or document](#pdfs-and-documents) (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`) comes as text, and a [ZIP](#zip-files) as a list of its files. For text files, `lines: true` tags lines with `line#hash|` anchors |
+| `read_asset` | `id, offset?, expectedRevision?, revision?, lines?, page?, find?, show?, sheet?, range?, formulas?, raw?` | A file, or an older version of it. Pictures also come as an image that the model can see. A [PDF or document](#pdfs-and-documents) (`.docx`, `.xlsx`, `.pptx`, `.epub`, `.ipynb`) comes as text, a [sheet](#sheets) with what its formulas give, and a [ZIP](#zip-files) as a list of its files. For text files, `lines: true` tags lines with `line#hash|` anchors |
 | `read_canvas` | `id, offset?` | The shapes of a canvas, and a picture of it |
 | `list_threads` | `id, threadId?, offset?` | Comments |
 | `history` | `id, before?, limit?` | Versions, with the text of notes and text files |
@@ -98,6 +98,7 @@ These need `write`. Missing folders are created.
 | `import_asset` | `source, path` | Adds a file from [the import folder](connect.md#let-it-import-files). Only on the same machine |
 | `attach_file` | `id, fileId, after?, top?, embed?` | Links a file in a note |
 | `edit_canvas` | `id`, or `name` and `note`; `add?, change?, remove?` | Draws. See [Canvases](#canvases). Needs `read` too |
+| `edit_sheet` | `id`, or `name` and `note`; `tabs?, names?` | Changes cells, formulas and formatting of a sheet, or makes a new one. See [Sheets](#sheets). Needs `read` too |
 | `trash` | `id, recursive?` | Moves to the trash. A folder with something in it needs `recursive: true` |
 | `restore` | `id` | Brings it back |
 | `restore_version` | `id, revision` | Goes back to an older version |
@@ -126,6 +127,12 @@ These need a grant without a folder.
 ## Canvases
 
 Only the app can draw. `read_canvas` and `edit_canvas` therefore need **Folio open in a browser**, on any device. Without one, they return `no_browser`. An agent gets a picture of the result, so it can correct its work.
+
+## Sheets
+
+`read_asset` shows a [sheet](../write/sheets.md) as the file has it, together with what each formula gives. `sheet` chooses the tab, and `range` a part of it, such as `A1:F50`.
+
+`edit_sheet` takes only what changes, by the name of the tab: `cells`, `looks` for the formatting, `links`, `columns`, `rows`, `insert`, `delete` and more. `names` gives places a name for formulas. The guide `sheets` has the whole format. The server calculates, so no browser is needed, and the answer has the `results` of what changed, the `errors` of formulas that don't work, and in `replaced` what was in the cells before.
 
 ## Large files
 

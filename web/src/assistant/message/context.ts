@@ -6,6 +6,7 @@ import {
   htmlPath,
   largestPdf,
   pdfPath,
+  sheetPath,
   tablePath,
   textPath,
 } from '../../vault/fileTypes'
@@ -26,7 +27,9 @@ const image = /\.(?:png|jpe?g|gif|webp)$/i
 function readable({ path, size, kind }: Entry) {
   if (kind !== 'asset') return true
   if (pdfPath.test(path) || documentPath.test(path)) return size <= largestPdf
-  return [image, canvasPath, textPath, tablePath, htmlPath, /\.(?:svg|zip)$/i].some((type) => type.test(path))
+  return [image, canvasPath, sheetPath, textPath, tablePath, htmlPath, /\.(?:svg|zip)$/i].some((type) =>
+    type.test(path),
+  )
 }
 
 /** What names a file or a folder after the "@". The slash tells a folder from anything else. */

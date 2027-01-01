@@ -43,7 +43,7 @@ In Live Preview, click beside a picture to write before or after it. Next to a p
 
 To give several pictures the same width, drag slowly: the edge holds for a moment at 25, 33, 50, 66, 75 and 100 % of the text width, and at the widths of other pictures and views in the note. Lines show the next of these widths while the edge comes closer. Drag on to let go. Every size in between is possible.
 
-Everything that has this mark can be resized, such as a diagram, a canvas, a PDF or a [view of your notes](properties-and-views.md#views). In a note, <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes it. Sizes are the same on all your devices. They are not in the file, so other programs don't see them.
+Everything that has this mark can be resized, such as a diagram, a canvas, a sheet, a PDF or a [view of your notes](properties-and-views.md#views). In a note, <kbd>Ctrl/⌘</kbd> <kbd>Z</kbd> undoes it. Sizes are the same on all your devices. They are not in the file, so other programs don't see them.
 
 ## Galleries
 

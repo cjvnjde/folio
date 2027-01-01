@@ -274,7 +274,7 @@ const readBytes = 32 << 10
 func (w *work) callFor(ctx context.Context) (*tools.Call, *[]spending) {
 	paid := new([]spending)
 	c := &tools.Call{
-		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs,
+		Context: ctx, Files: w.staged, Web: w.web, PDFs: w.pdfs, Sheets: w.sheets,
 		Limits: tools.Limits{Hits: 20, Text: 8 << 10, Read: readBytes, Picture: maxMedia, File: w.uploadLimit, Brief: true},
 		Now:    w.now, Since: w.since, Attachments: w.attachments, Author: "ai", Note: w.noteID(), Home: w.folder.Path,
 		Loaded: append([]string{""}, w.topics...),

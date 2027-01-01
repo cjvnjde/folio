@@ -1167,6 +1167,7 @@ export const ChangeKindCreateFolder = 'create_folder'
 export const ChangeKindCopy = 'copy'
 export const ChangeKindTrash = 'trash'
 export const ChangeKindRestore = 'restore'
+export const ChangeKindCreateFile = 'create_file'
 export const ChangeKindEditFile = 'edit_file'
 export const ChangeKindEditCanvas = 'edit_canvas'
 export const ChangeKindCreateCanvas = 'create_canvas'
@@ -1182,6 +1183,7 @@ export type ChangeKind =
   | typeof ChangeKindCopy
   | typeof ChangeKindTrash
   | typeof ChangeKindRestore
+  | typeof ChangeKindCreateFile
   | typeof ChangeKindEditFile
   | typeof ChangeKindEditCanvas
   | typeof ChangeKindCreateCanvas
@@ -1213,7 +1215,7 @@ export interface VaultAction {
    */
   picture?: string
   /**
-   * Text is the Markdown of a new note.
+   * Text is the Markdown of a new note, or what is in a new text file such as a sheet.
    */
   text?: string
   edits?: ProposedEdit[]

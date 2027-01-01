@@ -43,6 +43,12 @@ const others: Block<BlockKind>[] = [
   },
   { action: 'flowchart', label: 'Flowchart', icon: 'workflow', aliases: 'mermaid diagram chart' },
   { action: 'sequence', label: 'Sequence diagram', icon: 'exchange', aliases: 'mermaid uml' },
+  {
+    action: 'sheet',
+    label: 'Sheet',
+    icon: 'sheet',
+    aliases: 'spreadsheet excel google sheets calculate formula cells',
+  },
   { action: 'canvas', label: 'Canvas', icon: 'shapes', aliases: 'drawing draw sketch whiteboard board' },
   {
     action: 'voice',

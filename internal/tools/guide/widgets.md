@@ -16,7 +16,7 @@ A widget is one self-contained HTML document with inline <style> and <script> in
 
 What a widget can't do
 - It runs in a sandbox: no network, no external scripts, fonts or pictures except data: URLs, no access to the note or to files, and no alert, confirm, prompt, localStorage, cookies, downloads or form submission. For a chart of a table, load the topic charts. Draw any other kind by yourself with SVG or canvas.
-- It can't edit the note, and starts over whenever the note is opened. Values that have to stay belong in a table of the note, which the widget reads.
+- It can't edit the note, and starts over whenever the note is opened. Values that have to stay belong in a sheet, which it can also write into, or in a table of the note, which it only reads.
 - The functions of folio exist only in a note: not in the chat, and not in an HTML file that is opened on its own.
 
 Reading a table of the note
@@ -24,6 +24,11 @@ Reading a table of the note
 - For a name that stays right when tables are reordered, put <!-- folio:table sales --> directly above the table. Then every widget of the note can call folio.watchTable("sales", callback). Prefer the option of the fence, and only name tables that the owner wants to share.
 - Call folio.watchTable(table => { ... }) in the block. The callback gets the table now and after each change as {headers: string[], rows: string[][]}, or null when there is none, so handle null and empty rows. A table has at most 16,000 cells.
 - All cells are text. Use Number only for numbers, and show labels with textContent. Never copy live data into the code.
+
+Working with a sheet
+- The note has to show the sheet or link to it: ![Budget](assets/Budget.sheet). Name it as the link does, such as "Budget".
+- folio.watchSheet("Budget", "Trip!A4:E9", range => { ... }) calls back now and after each change with {values, texts}, both lists of rows: values to calculate with (numbers, text, true, false, null) and texts as the cells look. It gets null when there is no such sheet or range. Without a range, it is all of the first tab. Let the formulas of the sheet calculate, and show what they give. Never copy values into the code or a table.
+- folio.setCells("Budget", {"Trip!C4": 5, "Trip!A9": null}) writes values into cells, null empties one. Call it from the handler of a click or an input, because it only works after the owner used the widget. It returns a promise: show error.message when it fails. It writes no formulas.
 
 Connecting widgets
 - folio.publish("metric", value) sends a small JSON value to the other widgets of the note, and folio.subscribe("metric", value => { ... }) gets the latest one and each new one while the note is open.

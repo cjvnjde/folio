@@ -204,6 +204,19 @@
   padding: 0.3em 0.35em;
   overflow-wrap: anywhere;
 }
+/* A sheet has the fonts that are in the PDF, and the name of each tab if there are several. */
+.paper .drawn-sheet.drawn-sheet {
+  font-family: inherit;
+}
+.pdf-sheet-name {
+  display: block;
+  margin-bottom: 0.4em;
+  font-weight: 600;
+  font-size: 0.9em;
+}
+.drawn-sheet + .pdf-sheet-name {
+  margin-top: 1.2em;
+}
 
 /* Footnotes. */
 .paper footer {

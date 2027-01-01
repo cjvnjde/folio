@@ -55,7 +55,7 @@ To delete an automation, move its note to the trash. This also stops a run that 
 
 ## What a run can change
 
-A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes and changes text. It can't delete, move or rename anything, write comments, draw on a canvas, or change your [skills](skills.md), your automations, your [project notes](projects.md) and the [instructions of a note](projects.md#instructions-for-one-note). Folio itself makes sure of that.
+A run can read all your notes, but it changes **only the note or folder that you named**. There it adds notes, changes text and fills [sheets](../write/sheets.md). It can't delete, move or rename anything, write comments, draw on a canvas, or change your [skills](skills.md), your automations, your [project notes](projects.md) and the [instructions of a note](projects.md#instructions-for-one-note). Folio itself makes sure of that.
 
 - **If a run fails,** your notes stay as they were, because it saves its changes only at the end. If something goes wrong just then, some can be there already, and the automation says so.
 - **If you write at the same time,** Folio brings both together, as with [two devices](../devices/offline.md#two-devices-one-note).

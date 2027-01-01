@@ -13,6 +13,7 @@ import (
 	"folio/internal/document"
 	"folio/internal/links"
 	"folio/internal/pdf"
+	"folio/internal/sheet"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -30,7 +31,7 @@ type fileLink struct {
 
 func describeFile(from string, entry vault.Entry) fileLink {
 	f := fileLink{Path: entry.Path, Bytes: entry.Size, Markdown: links.Markdown(from, entry.Path)}
-	if tools.IsPictureFile(entry.Path) || tools.IsCanvas(entry.Path) {
+	if tools.IsPictureFile(entry.Path) || tools.IsCanvas(entry.Path) || sheet.Is(entry.Path) {
 		f.Image = "!" + f.Markdown
 	}
 	return f
@@ -83,8 +84,8 @@ func (w *work) attach() error {
 		switch {
 		case slices.Contains(w.LinkIDs, id):
 			f.LinkOnly, w.linkOnly[id] = true, true
-		case slices.Contains(w.AutoIDs, id):
-			f.OnDemand = true
+		case slices.Contains(w.AutoIDs, id), sheet.Is(entry.Path):
+			f.OnDemand = true // read_asset knows what the formulas of a sheet give.
 		default:
 			if err := w.load(entry, w.excerptBytes()); err != nil {
 				return err

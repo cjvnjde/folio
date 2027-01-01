@@ -898,6 +898,7 @@ const (
 	ChangeKindCopy         ChangeKind = "copy"
 	ChangeKindTrash        ChangeKind = "trash"
 	ChangeKindRestore      ChangeKind = "restore"
+	ChangeKindCreateFile   ChangeKind = "create_file"
 	ChangeKindEditFile     ChangeKind = "edit_file"
 	ChangeKindEditCanvas   ChangeKind = "edit_canvas"
 	ChangeKindCreateCanvas ChangeKind = "create_canvas"
@@ -920,7 +921,7 @@ type VaultAction struct {
 	// Picture is a PNG that a note gets as its icon. Without it, the note loses the one
 	// that it has.
 	Picture []byte `json:"picture,omitempty" tstype:"string"`
-	// Text is the Markdown of a new note.
+	// Text is the Markdown of a new note, or what is in a new text file such as a sheet.
 	Text   *string            `json:"text,omitzero"`
 	Edits  []ProposedEdit     `json:"edits,omitempty"`
 	Canvas []tools.CanvasEdit `json:"canvas,omitempty"`

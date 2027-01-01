@@ -1,0 +1,132 @@
+/* The colors, letters and corners of Folio for the cells, menus and panels of IronCalc. What is
+   drawn on its canvas reads the same variables. */
+/* Twice, to win over the colors that IronCalc has itself. */
+.sheet-grid.sheet-grid {
+  --typography-font-family: system-ui, sans-serif;
+  --typography-font-size: 12.5px;
+  --palette-common-black: var(--fg);
+  --palette-common-white: var(--bg);
+  --palette-primary-main: var(--focus);
+  --palette-primary-light: var(--focus);
+  --palette-primary-dark: var(--accent);
+  --palette-primary-contrast-text: #fff;
+  --palette-secondary-main: var(--focus);
+  --palette-secondary-light: var(--focus);
+  --palette-secondary-dark: var(--accent);
+  --palette-secondary-contrast-text: #fff;
+  --palette-error-main: var(--danger);
+  --palette-error-light: var(--danger);
+  --palette-error-dark: var(--danger);
+  --palette-error-contrast-text: var(--bg);
+  --palette-warning-main: var(--amber);
+  --palette-warning-light: var(--amber);
+  --palette-warning-dark: var(--amber);
+  --palette-warning-contrast-text: var(--bg);
+  --palette-info-main: var(--muted);
+  --palette-info-light: var(--muted);
+  --palette-info-dark: var(--muted);
+  --palette-info-contrast-text: var(--bg);
+  --palette-success-main: var(--green);
+  --palette-success-light: var(--green);
+  --palette-success-dark: var(--green);
+  --palette-success-contrast-text: var(--bg);
+  --palette-grey-50: var(--panel);
+  --palette-grey-100: var(--hover);
+  --palette-grey-200: var(--hover);
+  --palette-grey-300: var(--line);
+  --palette-grey-400: #b4b4b1;
+  --palette-grey-500: #8f8f8c;
+  --palette-grey-600: var(--muted);
+  --palette-grey-700: var(--muted);
+  --palette-grey-800: var(--fg);
+  --palette-grey-900: var(--fg);
+  --palette-grey-a100: var(--hover);
+  --palette-grey-a200: var(--hover);
+  --palette-grey-a400: #b4b4b1;
+  --palette-grey-a700: var(--muted);
+  --palette-surface-elevated: var(--raised);
+  --palette-surface-elevated-border: var(--line);
+  --palette-input-background: var(--bg);
+  --palette-input-border: var(--line);
+  --palette-sheet-header-corner-background: #fafafa;
+  --palette-sheet-header-background: #fafafa;
+  --palette-sheet-header-text-color: #696967;
+  --palette-sheet-header-global-selector-color: #ededed;
+  --palette-sheet-header-selected-background: #e6f0ff;
+  --palette-sheet-header-full-selected-background: #cfe2fc;
+  --palette-sheet-header-selected-color: #2268bd;
+  --palette-sheet-header-border-color: #e7e7e5;
+  --palette-sheet-grid-color: #e7e7e5;
+  --palette-sheet-grid-separator-color: #c9c9c6;
+  --palette-sheet-default-text-color: #242424;
+  --palette-sheet-outline-color: #2876dc;
+  --palette-sheet-outline-editing-color: #cfe2fc;
+  --palette-sheet-outline-background-color: #2876dc1a;
+  --palette-sheet-default-cell-font-family: system-ui, sans-serif;
+  --palette-sheet-header-font: 12px system-ui, sans-serif;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* Its tabs are above the field of the chat, and an open chat floats over it. Without
+     a chat, which leaves 44px, they are at the edge. */
+  margin-bottom: clamp(0px, (var(--bottom-space, 44px) - 44px) * 99, 88px + var(--keyboard, 0px));
+  border-top: 1px solid var(--line);
+}
+:root[data-theme='dark'] .sheet-grid.sheet-grid {
+  --palette-grey-400: #5e5e5c;
+  --palette-grey-500: #82827f;
+  --palette-sheet-header-corner-background: #101010;
+  --palette-sheet-header-background: #101010;
+  --palette-sheet-header-text-color: #adadad;
+  --palette-sheet-header-global-selector-color: #242424;
+  --palette-sheet-header-selected-background: #10263e;
+  --palette-sheet-header-full-selected-background: #173a61;
+  --palette-sheet-header-selected-color: #75b5ff;
+  --palette-sheet-header-border-color: #2b2b2b;
+  --palette-sheet-grid-color: #2b2b2b;
+  --palette-sheet-grid-separator-color: #4a4a4a;
+  --palette-sheet-default-text-color: #ededed;
+  --palette-sheet-outline-color: #438bf2;
+  --palette-sheet-outline-editing-color: #173a61;
+  --palette-sheet-outline-background-color: #438bf226;
+}
+.sheet-grid > .ic-widget {
+  position: absolute;
+  inset: 0;
+}
+/* The steps to undo are in the header, as for every file. */
+.sheet-grid .ic-toolbar-button-group:has(> * > [aria-label='Undo'], > [aria-label='Undo']),
+.sheet-grid
+  .ic-toolbar-button-group:has(> * > [aria-label='Undo'], > [aria-label='Undo'])
+  + .ic-toolbar-divider {
+  display: none;
+}
+/* Folio asks for a link itself. */
+.sheet-grid .ic-modal-dialog-backdrop:has(> .ic-link-dialog) {
+  display: none;
+}
+/* The buttons and fields of Folio have other sizes. */
+.sheet-grid button svg {
+  flex-shrink: 1;
+}
+.sheet-grid .ic-toolbar-font-size-box {
+  padding: 0;
+}
+/* A link of a cell, as the boxes of links in a note. */
+.sheet-grid .ic-worksheet-link-tooltip {
+  color: var(--fg);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+}
+.sheet-grid .ic-worksheet-link-tooltip-button {
+  color: var(--muted);
+}
+.sheet-grid .ic-worksheet-link-tooltip-button:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+/* The button of the chat is in this corner. */
+.document-area:has(.ai-layer) .sheet-grid .ic-sheet-tab-bar-right-container {
+  margin-inline-end: 56px;
+}

@@ -3,7 +3,7 @@ import type { Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { ReactNode } from 'react'
 import type { SourceRange } from '../../markdown/passages'
-import { audioPath, canvasPath, linkedFile } from '../../vault/fileTypes'
+import { audioPath, canvasPath, linkedFile, sheetPath } from '../../vault/fileTypes'
 import { settle, type BlockElement } from './blockElement'
 import { passage } from '../text/buffer'
 import { isPicture } from '../media/gallery'
@@ -109,7 +109,9 @@ function pictureAt({ host, view, kind, target: file, span }: BlockElement, targe
 function subjectOf({ kind, target = '' }: BlockElement) {
   if (kind !== 'embed') return subjects[kind]
   const file = linkedFile(target)
-  return canvasPath.test(file) ? 'canvas' : audioPath.test(file) ? 'audio' : 'embed'
+  if (canvasPath.test(file)) return 'canvas'
+  if (sheetPath.test(file)) return 'sheet'
+  return audioPath.test(file) ? 'audio' : 'embed'
 }
 
 /** Tells the editor what its menu can do with a block and with a picture in it. */

@@ -74,7 +74,7 @@ The tools of [other MCP servers](ai-protocol.md#other-mcp-servers) are not on th
 
 **Transcribing a recording is not a tool**, for either side. The words are in the note as Markdown, so every AI reads them like other text. The browser cuts long recordings and knows where the text goes, and each minute costs money, so the owner starts it.
 
-A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a comment it has [the tools of the chat](ai-protocol.md#comments), apart from those that need the chat itself. A scheduled task has the tools that read, except `read_canvas`, which needs a browser, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`: it can't delete, move, comment, draw, download or change attachments. Helpers can't download either. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. Without one, the assistant uses the search of a provider that has its own: OpenRouter, OpenAI, Google or Anthropic. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own. `search_papers` costs nothing, so both sides have it, unless the owner turned it off.
+A few limits differ too. The assistant gets shorter results, because it sends all of them again with each step. In a comment it has [the tools of the chat](ai-protocol.md#comments), apart from those that need the chat itself. A scheduled task has the tools that read, except `read_canvas`, which needs a browser, and of the others only `create_note`, `create_folder`, `patch_note`, `write_note`, `attach_file` and `edit_sheet`: it can't delete, move, comment, draw, download or change attachments other than sheets. Helpers can't download either. `web_search` is there on both sides once a [search service](../docs/ai/set-up.md#add-web-search) is configured. Without one, the assistant uses the search of a provider that has its own: OpenRouter, OpenAI, Google or Anthropic. An agent doesn't get that search, because each one costs the owner money, and agents have a search of their own. `search_papers` costs nothing, so both sides have it, unless the owner turned it off.
 
 ## The guide
 
@@ -83,7 +83,7 @@ A few limits differ too. The assistant gets shorter results, because it sends al
 | Part | Where | Who has it |
 | --- | --- | --- |
 | Basics: links, tags, templates, skills | [guide/basics.md](../internal/tools/guide/basics.md) | The assistant always. An agent calls `guide` without a topic. |
-| Topics: `canvas`, `widgets`, `comments`, `views`, `charts`, `schedule`, `skills`, `research`, `icons`, `collapse` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
+| Topics: `canvas`, `sheets`, `widgets`, `comments`, `views`, `charts`, `schedule`, `skills`, `research`, `icons`, `collapse` | [guide/](../internal/tools/guide/) and `Topics` in [guide.go](../internal/tools/guide.go) | Whoever loads them |
 
 The assistant gets a topic in one of three ways:
 

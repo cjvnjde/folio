@@ -30,6 +30,7 @@ export const sidebar = [
       page('Suggested words', 'write/suggested-words'),
       page('Links and tags', 'write/links-and-tags'),
       page('Tables', 'write/tables'),
+      page('Sheets', 'write/sheets'),
       page('Charts', 'write/charts'),
       page('CSV, text and code files', 'write/text-files'),
       page('Pictures and videos', 'write/pictures'),

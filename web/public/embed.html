@@ -58,6 +58,7 @@
       // Bind the private send-only port before any embedded script can change
       // prototypes. Script-dispatched events cannot set the native isTrusted.
       const edit = gesture.postMessage.bind(gesture, null)
+      const use = gesture.postMessage.bind(gesture, 'used')
       const release = gesture.close.bind(gesture)
       const controls = 'a,button,input,textarea,select,label,summary,audio,video,canvas,' +
         '[contenteditable],[tabindex],[onclick],[ondblclick],[draggable="true"],[role="button"],[role="link"]'
@@ -65,6 +66,8 @@
         if (!event.isTrusted || !(event.target instanceof Element) || event.target.closest(controls)) return
         edit()
       }, true)
+      for (const type of ['pointerdown', 'keydown'])
+        window.addEventListener(type, (event) => event.isTrusted && use(), true)
       window.addEventListener('pagehide', (event) => {
         if (event.isTrusted && !event.persisted) {
           release()
@@ -153,7 +156,19 @@
             }
           }
         }
+        // A call ends with an empty text, or with what went wrong.
+        const calls = new Map()
+        let lastCall = 0
+        function text(value) {
+          if (typeof value !== 'string' || value.length > 200) throw new TypeError('Expected a short text')
+          return value
+        }
         dataPort.onmessage = ({ data: [id, value] }) => {
+          const call = calls.get(id)
+          if (call) {
+            calls.delete(id)
+            return value ? call.reject(new Error(value)) : call.resolve()
+          }
           const topic = subscriptions.get(id)
           if (!topic) return
           topic.value = value
@@ -163,6 +178,15 @@
           watchTable: (name, callback) => typeof name === 'function'
             ? listen('table:', name)
             : listen(key('table', name), callback),
+          watchSheet: (sheet, range, callback) => typeof range === 'function'
+            ? listen('sheet:' + JSON.stringify([text(sheet), '']), range)
+            : listen('sheet:' + JSON.stringify([text(sheet), text(range)]), callback),
+          setCells: (sheet, cells) => new Promise((resolve, reject) => {
+            const json = JSON.stringify(cells)
+            if (json === undefined || json.length > 64000) throw new TypeError('Expected a few cells')
+            send(['set', ++lastCall, text(sheet), json])
+            calls.set(lastCall, { resolve, reject })
+          }),
           subscribe: (name, callback) => listen(key('channel', name), callback),
           publish(name, value) {
             const json = JSON.stringify(value)

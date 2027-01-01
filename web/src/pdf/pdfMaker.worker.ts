@@ -1,8 +1,8 @@
 import program from 'dompdf.js/wasm?url'
 import { errorMessage } from '../lib/errors'
 
-// The server lets this worker run WebAssembly, unlike the page. It knows the worker by the
-// name of this file, see serveApp in internal/server/server.go.
+// A worker has a policy of its own, and the server sends one that lets this worker run WebAssembly.
+// It knows the worker by the name of this file, see serveApp in internal/server/server.go.
 
 export type Answer = { pdf: Uint8Array<ArrayBuffer> } | { error: string }
 

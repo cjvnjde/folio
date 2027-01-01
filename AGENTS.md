@@ -9,7 +9,7 @@ Folio is a private Markdown workspace for one owner across devices (`.md` files,
 | Startup, settings, CLI | `cmd/workspace/` (`config.go`, `serve.go`) |
 | HTTP routes, sessions, origin checks | `internal/server/` |
 | Storage, revisions, FS watch, recovery | `internal/vault/` (`store.go` header, `apply.go`, `mutation.go`, `journal.go`, `reconcile.go`) |
-| Merges, links, Markdown | `internal/merge/`, `internal/links/`, `internal/markup/` |
+| Merges, links, Markdown, sheets | `internal/merge/`, `internal/links/`, `internal/markup/`, `internal/sheet/` |
 | AI tools, Office files and e-books, Python | `internal/tools/` ([tools for AI](contributing/tools.md)), `internal/document/`, `internal/sandbox/` with its server in `sandbox/` |
 | AI, MCP, Git | `internal/ai/`, `internal/bridge/` (incoming MCP), `internal/mcpclient/` (assistant MCP), `internal/backup/` |
 | Browser API, offline sync | `web/src/api/`, `web/src/sync/` |

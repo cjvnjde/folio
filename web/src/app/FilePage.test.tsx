@@ -34,7 +34,9 @@ function open(file: Entry, vault: Partial<Vault>) {
       vault={{ ...vault, entries: [file] } as Vault}
       dark={false}
       vimMode={false}
+      assets=""
       onSave={onSave}
+      onLink={() => {}}
       {...props}
     />
   )

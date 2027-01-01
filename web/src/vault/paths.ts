@@ -21,6 +21,8 @@ export const iconPath = (id: string) => `${iconFolder}/${id}.png`
 export const ownIconFolder = `${iconFolder}/own`
 
 export function attachmentFolder(assets: string, path: string) {
+  // A file that is an attachment itself has its own beside it.
+  if (!assets && !/\.md$/i.test(path) && keepsFiles(dirname(path))) return dirname(path)
   return assets || path.slice(0, path.lastIndexOf('/') + 1) + 'assets'
 }
 

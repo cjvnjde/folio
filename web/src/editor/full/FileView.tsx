@@ -26,6 +26,7 @@ import { Opening } from '../parts/Opening'
 import { usePartMarks } from '../parts/partMarks'
 import { render } from '../parts/reactWidget'
 import { Tool } from '../parts/ToolButtons'
+import { SheetView } from '../sheet/SheetView'
 import { fullKind, type Shown } from './openFile'
 import { DocumentPage } from './DocumentPage'
 import { PdfView } from './PdfView'
@@ -311,6 +312,8 @@ function FileView({ page, entry: opened, shown }: Props & { shown?: Shown }) {
   switch (fullKind(opened)) {
     case 'PDF':
       return <PdfView {...props} />
+    case 'sheet':
+      return <SheetView {...props} />
     case 'table':
       return <TableView {...props} />
     case 'file':

@@ -2,7 +2,7 @@ import type { Quoted } from '../../markdown/passages'
 import type { Document, Entry } from '../../api'
 import { htmlImages } from '../../markdown/htmlImages'
 import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
-import { audioPath, canvasPath, textLook, videoPath } from '../../vault/fileTypes'
+import { audioPath, canvasPath, sheetPath, textLook, videoPath } from '../../vault/fileTypes'
 import { isDictated } from '../../vault/dictated'
 import { decodeFragment, missing, nameFor } from '../../vault/links'
 import { noteName } from '../../vault/paths'
@@ -22,6 +22,7 @@ import { sourceIcon } from '../parts/sourceIcon'
 import type { Lookups } from './lookups'
 import { picture } from '../media/picture'
 import { textFile } from '../files/textFile'
+import { sheetWindow } from '../sheet/sheet'
 import type { EditorProps } from '../types'
 import type { OtherNotes } from '../views/views'
 import { expand, fullKind } from '../full/openFile'
@@ -123,7 +124,8 @@ export function refreshLinks(host: HTMLElement, entries: Entry[]) {
 const scheme = /^[a-z][a-z\d+.\-]*:/i
 const unsafe = /[\x00-\x1f\\]|^\/\//
 
-function link(target: string, wiki: boolean, ctx: Context) {
+/** What leads to an address, a note or a file, without its words. Nothing if that isn't allowed. */
+export function link(target: string, wiki: boolean, ctx: Context) {
   if (!target || unsafe.test(target)) return
   if (scheme.test(target)) {
     if (!/^(https?:\/\/|mailto:)/i.test(target) || !URL.canParse(target)) return
@@ -214,6 +216,10 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
     if (ctx.print) return ctx.print.file(host, entry, { alt, width, inline })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     if (canvasPath.test(entry.path)) return whiteboard(host, entry, ctx)
+    if (sheetPath.test(entry.path)) {
+      const inside = { ...ctx, path: entry.path }
+      return sheetWindow(host, entry, ctx, { open, link: (target, wiki) => link(target, wiki, inside) })
+    }
     if (textLook(entry)) return textFile(host, entry, open, ctx)
     const options = {
       alt,
@@ -260,7 +266,13 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
     if (!ctx.print && entry.size > limits.note * 4) throw tooLarge('note')
     const doc = entry.id === props.doc.id ? props.doc : await props.read(entry.id)
     signal.throwIfAborted()
-    const pages = ctx.runs ? pagesOf(doc.text, signal) : undefined
+    const { entries, assetURL, editAsset } = props
+    const { lookups } = ctx
+    const pages = ctx.runs
+      ? pagesOf(doc.text, signal, { entries, assetURL, editAsset, path: entry.path }, (id, changed) =>
+          lookups?.follow(id, changed),
+        )
+      : undefined
     const content = await (ctx.print
       ? ctx.print.note(doc.text, fragment)
       : compileNote(doc.text, signal, props.dark, fragment))

@@ -58,6 +58,10 @@ The versions of the packages are fixed. To raise them, install the seven at the 
 
 Only Linux tells the server which processes a script left behind, so on a Mac they live on, and the test for it is skipped.
 
+### The engine of sheets
+
+The browser takes it from the package `@ironcalc/wasm`, and the server has a copy in `internal/sheet/engine.wasm.gz`. After an update of the package, run `./scripts/sheet-engine.sh`, or a test fails. Both must be the same, because both calculate the same files.
+
 ### The production build
 
 The service worker, and so everything offline, exists only in this build:
@@ -82,7 +86,7 @@ These are quicker while you work:
 
 | Change | Command |
 | --- | --- |
-| Storage or merge | `go test ./internal/merge ./internal/links ./internal/vault` |
+| Storage or merge | `go test ./internal/merge ./internal/links ./internal/sheet ./internal/vault` |
 | API or integrations | `go test ./internal/server ./internal/tools ./internal/document ./internal/ai ./internal/bridge ./internal/mcpclient ./internal/backup ./cmd/workspace` |
 | Python sandbox | `go test ./internal/sandbox`, and `python3 -m unittest` in `sandbox/` |
 | Web app | `npm run check --prefix web` for types, `npm test --prefix web` for the tests |

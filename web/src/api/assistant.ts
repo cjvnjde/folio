@@ -12,6 +12,7 @@ export type VaultAction = { path: string } & (
   | { kind: 'icon'; entry?: Entry; picture?: string }
   | { kind: 'create_note'; text: string }
   | { kind: 'create_folder' }
+  | { kind: 'create_file'; text: string }
   | { kind: 'copy'; entry: Entry; revision?: number }
   | { kind: 'trash'; entry?: Entry }
   | { kind: 'restore'; entry: Entry; revision?: number }

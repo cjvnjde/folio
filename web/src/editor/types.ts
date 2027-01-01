@@ -44,6 +44,7 @@ export type BlockKind =
   | 'flowchart'
   | 'sequence'
   | 'canvas'
+  | 'sheet'
   | 'voice'
   | 'html'
   | 'view'
@@ -126,8 +127,6 @@ export interface EditorProps extends FileProps {
   /** Assisted tells that the assistant wrote the change. */
   onChange: (text: string, assisted: boolean) => void
   onSelection: (range: SourceRange | null, rect: DOMRect | null) => void
-  /** Opens a link. `words` are those that it cites. */
-  onLink: (target: string, wiki: boolean, sourcePath?: string, words?: string) => void
   // Shows the notes with a tag.
   onTag: (name: string) => void
   tags: Vault['tags']
@@ -141,8 +140,6 @@ export interface EditorProps extends FileProps {
   onFiles: (files: File[]) => Promise<string>
   // Has a picture made. Gives its Markdown, or nothing when it is in the note already.
   onPaint: (prompt: string, picture: NewPicture, signal: AbortSignal) => Promise<string | undefined>
-  // Store one file beside the note's other attachments.
-  onUpload: (file: File) => Promise<Entry>
   imageModel?: string
   /** Whether the chat model can suggest emoji in the inline picker. */
   suggestEmoji?: boolean

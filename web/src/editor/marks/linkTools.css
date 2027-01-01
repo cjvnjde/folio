@@ -1,4 +1,5 @@
-.folio-text .cm-editor .cm-tooltip.folio-link-tools {
+.folio-text .cm-editor .cm-tooltip.folio-link-tools,
+.folio-link-tools.is-popup {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -35,7 +36,8 @@
 .folio-link-tools .folio-link-save {
   color: var(--accent);
 }
-.folio-text .folio-link-tools input {
+.folio-text .folio-link-tools input,
+.folio-link-tools.is-popup input {
   flex: 1;
   min-width: min(200px, 55vw);
   color: inherit;

@@ -21,6 +21,7 @@ import { ImageSlot, type Ask } from './media/ImageSlot'
 import { EmojiPopover } from './insert/EmojiPopover'
 import { insertBlock, newTable } from './insert/insert'
 import { insertCanvas } from './whiteboard/insertCanvas'
+import { insertSheet } from './sheet/insertSheet'
 import { mountEditor, updateEditor, type MountedEditor } from './mount'
 import { followPageSize } from './parts/pageSize'
 import { showImage } from './media/pictureSlot'
@@ -63,6 +64,7 @@ export default function Editor(props: EditorProps & { recent: RecentEditors; ref
         if (host) setPicture({ host, ask: kind === 'image' ? undefined : kind })
       } else if (kind === 'voice') startRecorder(view, current())
       else if (kind === 'canvas') void insertCanvas(view, current())
+      else if (kind === 'sheet') void insertSheet(view, current())
       else if (kind === 'table') openTable(view, insertBlock(view, kind)!, newTable, current().source)
       else insertBlock(view, kind)
     },

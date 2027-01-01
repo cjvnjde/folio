@@ -28,7 +28,9 @@ async function open(assetURL: Vault['assetURL'], first = file) {
       voice={{} as VoiceNotes}
       dark={false}
       vimMode={false}
+      assets=""
       onSave={() => {}}
+      onLink={() => {}}
     />
   )
   const { host, rerender } = render(page(first))

@@ -11,6 +11,7 @@ import {
 import type { AssistantProps } from '../state/types'
 import { editOpenFile } from '../../editor/parts/fullView'
 import { RecentEditors } from '../../editor/recent'
+import { emptySheet, printSheet } from '../../editor/sheet/sheetFile'
 import { BufferText, Snapshots } from '../../editor/text/buffer'
 import { changeIcon } from '../../icons/pageIcons'
 import { copyAsset } from '../../sync/copyAsset'
@@ -54,6 +55,7 @@ function setup(...paths: string[]) {
       validatePath(vault.entries, path, vault.entries.find((e) => e.id === id)!.kind, id)
       change({ kind: 'move', entityId: id, path })
     }),
+    upload: vi.fn(async (file: File, folder: string) => ({ path: `${folder}/${file.name}` })),
     create: vi.fn(async (path: string, fileKind: 'note' | 'folder') => {
       validatePath(vault.entries, path, fileKind)
       change({ kind: 'create', entityId: 'new ' + path, path, fileKind })
@@ -204,6 +206,18 @@ it('changes a file where the owner looks at it, as a step to undo', async () => 
   expect(test.vault.editAsset).not.toHaveBeenCalled()
 })
 
+it('adds a new file with its text, unless its place is taken by then', async () => {
+  const test = setup()
+  const create: VaultAction = { kind: 'create_file', path: 'Trips/assets/Costs.sheet', text: '{}' }
+  await test.run(create)
+  const [[made, folder]] = test.vault.upload.mock.calls
+  expect([made.name, await made.text(), folder]).toEqual(['Costs.sheet', '{}', 'Trips/assets'])
+  test.vault.upload.mockResolvedValueOnce({ path: 'Trips/assets/Costs (2).sheet' })
+  await expect(test.run(create)).rejects.toThrow('already exists')
+  await expect(setup('Trips/assets/Costs.sheet').run(create)).rejects.toThrow('already taken')
+  expect(test.vault.upload).toHaveBeenCalledTimes(2)
+})
+
 it('trashes, restores and copies files, also those that it just made', async () => {
   const test = setup('Old.md', 'Work', 'Work/B.md')
   const picture = asset('photo.png')
@@ -263,6 +277,22 @@ describe('older versions, and files in the trash', () => {
     versions({})
     await expect(other.run(restore, change)).rejects.toThrow('Could not download')
     expect(other.vault.restore).not.toHaveBeenCalled()
+  })
+
+  it('changes cells of a sheet, and keeps what the owner typed into others meanwhile', async () => {
+    const sheet = (cells: Record<string, number>) =>
+      printSheet({ ...emptySheet(), tabs: [{ id: 'one', name: 'Costs', cells }] })
+    const entry = asset('Costs.sheet')
+    const seen = sheet({ A1: 1, A2: 2 })
+    versions({ 'Costs.sheet@1': seen })
+    const at = seen.indexOf('1', seen.indexOf('"A1"') + 4)
+    const edits = [{ from: at, to: at + 1, expected: '1', replacement: '10' }]
+    const change: VaultAction = { kind: 'edit_file', path: entry.path, entry, edits }
+    const test = setup()
+    test.vault.entries.push({ ...entry, revision: 2, hash: 'typed' })
+    test.vault.texts[entry.id] = sheet({ A1: 1, A2: 2, A3: 3 })
+    await test.run(change)
+    expect(test.vault.texts[entry.id]).toBe(sheet({ A1: 10, A2: 2, A3: 3 }))
   })
 
   it('starts the changes of a canvas from an older version, unless others drew on it since', async () => {

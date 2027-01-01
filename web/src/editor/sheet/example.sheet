@@ -1,0 +1,134 @@
+{
+  "type": "folio-sheet",
+  "version": 1,
+  "locale": "de",
+  "timezone": "Europe/Berlin",
+  "names": [
+    {
+      "name": "price",
+      "formula": "'My trip'!$D$4",
+      "hidden": false,
+      "comment": ""
+    }
+  ],
+  "functions": [
+    {
+      "name": "DOUBLE",
+      "hidden": false,
+      "description": "",
+      "parameters": [
+        {"name":"x","description":"","optional":false}
+      ],
+      "formula": "x*2"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "trip",
+      "name": "My trip",
+      "layout": "k3",
+      "color": "#ff8800",
+      "grid": false,
+      "frozenRows": 3,
+      "frozenColumns": 1,
+      "columns": {
+        "A": 180,
+        "C:D": 60,
+        "F": {"size":200,"hidden":true},
+        "G": {"hidden":true}
+      },
+      "rows": {
+        "1": 40,
+        "7": 38,
+        "12": {"hidden":true},
+        "5:6": 30
+      },
+      "merged": [
+        "A1:E1"
+      ],
+      "cells": {
+        "A1": "Trip “budget” <&   ünï 🎒",
+        "A3": "What",
+        "B3": "Date",
+        "C3": "People",
+        "D3": "Price",
+        "E3": "Total",
+        "A4": "Flight",
+        "B4": "2027-05-07",
+        "C4": 6,
+        "D4": 189.5,
+        "E4": "=C4*D4",
+        "A5": "Hotel",
+        "B5": "2027-05-08",
+        "C5": 6,
+        "D5": 412,
+        "E5": "=C5*D5",
+        "A6": "Bus",
+        "B6": "14:30",
+        "C6": true,
+        "E6": "=1/0",
+        "A7": "2027-05-07 14:30",
+        "B7": "=B5-B4",
+        "C7": "'=not a formula",
+        "D7": "'14:30",
+        "E7": "two\nlines \"quoted\" \\ \t",
+        "A8": 1e+21,
+        "B8": 0.1,
+        "C8": "=0.1+0.2",
+        "D8": "=IF(C6,\"yes\",\"no\")",
+        "E8": "=price*2",
+        "A9": "Sum",
+        "B9": "=DOUBLE(21)",
+        "E9": "=SUM(E4:E5)",
+        "A10": "=B4+7",
+        "B10": "=E4=\"x\"",
+        "C10": 1234567.891,
+        "A12": 5,
+        "A13": "=SUBTOTAL(109,A12:A12)"
+      },
+      "arrays": {
+        "I4:I5": "=C4:C5*2"
+      },
+      "links": {
+        "A4": "[[Lisbon in May]]",
+        "A5": "https://example.com/?a=1&b=2",
+        "A6": "#Second!A1"
+      },
+      "looks": {
+        "J:K": {"format":"0.00"},
+        "11:11": {"fill":"#eeeeee"},
+        "A1": {"bold":true,"size":18,"align":"center"},
+        "A3:E3": {"bold":true,"fill":"[5,0.8]","border":{"bottom":"thin #2876dc"}},
+        "D4:E5": {"format":"$#,##0.00"},
+        "B8": {"format":"0%"},
+        "A10": {"format":"dd.mm.yyyy"},
+        "C10": {"format":"#,##0.00","italic":true},
+        "J11": {}
+      },
+      "rules": [
+        {"range":"D4:D9","type":"CellIs","operator":"GreaterThan","formula":"200","stop_if_true":false,"look":{"bold":true,"fill":"#00ff00"}},
+        {"range":"A4:A9","type":"Blanks","stop_if_true":false,"look":{"color":"#ff0000"}}
+      ]
+    },
+    {
+      "id": "two",
+      "name": "Second",
+      "cells": {
+        "A1": "='My trip'!E9*2",
+        "J1": 2,
+        "A2": "=SEQUENCE(2,3)",
+        "J2": "=A99",
+        "A6": "n",
+        "B6": "v",
+        "A7": "a",
+        "B7": 1,
+        "A8": "b",
+        "B8": 2
+      },
+      "filter": {
+        "range": "A6:B8",
+        "columns": [{"column":1,"filter":{"type":"Values","values":["a"],"blanks":false}}]
+      }
+    }
+  ]
+}

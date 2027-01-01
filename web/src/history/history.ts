@@ -1,7 +1,8 @@
 import { diffLines, diffWordsWithSpace } from 'diff'
+import { parseSheet, type Tab } from '../editor/sheet/sheetFile'
 import { fragment } from '../markdown/plain'
 import type { Revision } from '../api'
-import { canvasPath, tablePath, textPath } from '../vault/fileTypes'
+import { canvasPath, sheetPath, tablePath, textPath } from '../vault/fileTypes'
 import { dirname } from '../vault/paths'
 import { label } from '../vault/titles'
 
@@ -14,7 +15,7 @@ export const versionText = ({ kind, size, text }: Revision) =>
 
 // What is changed in Folio itself, in many small saves.
 const editable = ({ kind, path }: Revision) =>
-  kind === 'note' || [textPath, tablePath, canvasPath].some((type) => type.test(path))
+  kind === 'note' || [textPath, tablePath, canvasPath, sheetPath].some((type) => type.test(path))
 
 // What a merge did. Every save made outside Folio also carries a note about its
 // time, which is no merge.
@@ -98,6 +99,8 @@ export function describeChange(row: Revision, before?: Revision): Change[] {
     if (row.path !== before.path) return [{ text: moved(row, before) }]
     return [{ text: row.branchFrom ? `Restored v${row.branchFrom}` : 'No changes to the text' }]
   }
+  const inSheet = sheetPath.test(row.path) && sheetChange(old, text)
+  if (inSheet) return inSheet
   const lines = diffLines(old, text, { maxEditLength: 500 })
   if (!lines) return [{ text: 'Rewritten' }]
   const edits: [string, string][] = []
@@ -114,6 +117,31 @@ export function describeChange(row: Revision, before?: Revision): Change[] {
     if (found) return found
   }
   return [{ text: 'Spacing' }]
+}
+
+/** The first cell of a sheet that is different, or what else changed. */
+function sheetChange(old: string, text: string): Change[] | undefined {
+  let before: Tab[], now: Tab[]
+  try {
+    before = parseSheet(old).tabs
+    now = parseSheet(text).tabs
+  } catch {
+    return // It was broken, so its text says more.
+  }
+  for (const { id, name, cells = {} } of now) {
+    const tab = before.find((tab) => tab.id === id)
+    if (!tab) return [{ text: 'New tab ' }, { text: name, kind: 'added' }]
+    const { cells: had = {} } = tab
+    const at = [...Object.keys(cells), ...Object.keys(had)].find((at) => cells[at] !== had[at])
+    if (!at) continue
+    const change: Change[] = [{ text: `${now.length > 1 ? `${name}!` : ''}${at}: ` }]
+    if (had[at] !== undefined) change.push({ text: String(had[at]), kind: 'removed' })
+    if (cells[at] !== undefined) change.push({ text: String(cells[at]), kind: 'added' })
+    return change
+  }
+  const gone = before.find(({ id }) => !now.some((tab) => tab.id === id))
+  if (gone) return [{ text: 'Removed tab ' }, { text: gone.name, kind: 'removed' }]
+  return [{ text: 'Formatting' }]
 }
 
 function oneLine(source: string) {

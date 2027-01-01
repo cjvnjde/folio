@@ -175,6 +175,8 @@ func (w *work) changeOf(s step) change {
 		c.Op.Kind = vault.OpKindTrash
 	case ChangeKindRestore:
 		c.Op.Kind, c.Op.RestoreRevision = vault.OpKindRestore, s.Revision
+	case ChangeKindCreateFile:
+		c.Op.Kind, c.Data = vault.OpKindAsset, []byte(d.Text)
 	case ChangeKindEditFile:
 		c.Op.Kind, c.Op.BaseRevision, c.Data = vault.OpKindAsset, d.Revision, []byte(d.Text)
 	case ChangeKindCopy:
@@ -564,7 +566,7 @@ func (s *Service) isThere(c change) bool {
 		now, known = s.docs.Lookup(c.Seen.ID)
 	}
 	switch c.Kind {
-	case ChangeKindCreateNote, ChangeKindCopy, ChangeKindCreateCanvas:
+	case ChangeKindCreateNote, ChangeKindCreateFile, ChangeKindCopy, ChangeKindCreateCanvas:
 		_, taken := s.at(c.Path) // It was free for the run.
 		return taken
 	case ChangeKindMove:

@@ -11,6 +11,7 @@ import (
 
 	"folio/internal/document"
 	"folio/internal/pdf"
+	"folio/internal/sheet"
 	"folio/internal/vault"
 )
 
@@ -30,7 +31,7 @@ const textPart, typeBytes = 512 << 10, 512
 
 var readAsset = Define(Tool{
 	Name:        "read_asset",
-	Description: "Read an attachment: pictures as images; PDFs, DOCX/XLSX/PPTX, EPUB and IPYNB as text; text files as-is (in parts); ZIP as file list. Use read_canvas for canvases.",
+	Description: "Read an attachment: pictures as images; PDFs, sheets, DOCX/XLSX/PPTX, EPUB and IPYNB as text; text files as-is (in parts); ZIP as file list. Use read_canvas for canvases.",
 	Activity:    "Reading an attachment…", Did: "Looked at", Needs: []Scope{Read},
 }, func(c *Call, in assetArgs) (Fields, error) {
 	if in.Revision == 0 && !in.Raw {
@@ -67,6 +68,19 @@ var readAsset = Define(Tool{
 	}
 	if IsCanvas(e.Path) && c.Limits.Raw == 0 {
 		return nil, problem("unsupported", "This is a canvas. Look at it with read_canvas.")
+	}
+	if sheet.Is(e.Path) && !in.Lines && !(in.Raw && c.Limits.Raw > 0) {
+		if in.Page != 0 || in.Find != "" || len(in.Show) > 0 {
+			return nil, problem("invalid_arguments", "Read a sheet with sheet and range, and look for something in it with grep.")
+		}
+		if e.Size > vault.MaxNoteBytes {
+			return nil, problem("too_large", "This sheet is too large to read.")
+		}
+		data, err := io.ReadAll(io.NewSectionReader(f, 0, e.Size))
+		if err != nil {
+			return nil, err
+		}
+		return out, c.readSheet(e.Path, data, in.xlsxArgs, int(in.Offset), out)
 	}
 	if TextFile(e.Path, mime) {
 		if in.Page != 0 || in.Find != "" || len(in.Show) > 0 || in.xlsxArgs.any() {

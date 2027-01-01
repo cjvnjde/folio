@@ -1,6 +1,7 @@
 package links
 
 import (
+	"cmp"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -41,6 +42,31 @@ func Apply(text string, changes []Change) string {
 	return out.String()
 }
 
+// Renamed is what a name has to be after files moved, so that Named still finds the same one.
+func (before *Index) Renamed(name, oldSource, newSource string, after *Index) string {
+	return cmp.Or(before.renamed(before.Named(oldSource, name), name, newSource, true, after), name)
+}
+
+// renamed is the new name of a file in a link, or empty when it can stay as it is.
+func (before *Index) renamed(id, old, newSource string, wiki bool, after *Index) string {
+	_, exists := after.paths[id]
+	if id == "" || !exists {
+		return ""
+	}
+	if after.resolve(newSource, old, wiki) == id {
+		return "" // e.g. a relative link within a moved subtree
+	}
+	hideExt := Form(path.Base(old)+".md") == Form(path.Base(before.paths[id]))
+	name := after.spelling(newSource, id, old, wiki, hideExt)
+	if name == "" {
+		return ""
+	}
+	if kept := keep(old, name); after.resolve(newSource, kept, wiki) == id {
+		name = kept
+	}
+	return name
+}
+
 // Changes lists what Rewrite changes, in the order of the text.
 func (before *Index) Changes(text, oldSource, newSource string, after *Index) []Change {
 	links := read(text).sites()
@@ -53,21 +79,10 @@ func (before *Index) Changes(text, oldSource, newSource string, after *Index) []
 			continue
 		}
 		target := s.target(text)
-		id, old := before.lookup(oldSource, target), target.name
-		_, exists := after.paths[id]
-		if id == "" || !exists {
-			continue
-		}
-		if after.resolve(newSource, old, s.wiki) == id {
-			continue // e.g. a relative link within a moved subtree
-		}
-		hideExt := Form(path.Base(old)+".md") == Form(path.Base(before.paths[id]))
-		name := after.spelling(newSource, id, old, s.wiki, hideExt)
+		old := target.name
+		name := before.renamed(before.lookup(oldSource, target), old, newSource, s.wiki, after)
 		if name == "" {
 			continue
-		}
-		if kept := keep(old, name); after.resolve(newSource, kept, s.wiki) == id {
-			name = kept
 		}
 		value := s.encode(text[s.start:s.end], old, name)
 		if s.property {

@@ -14,7 +14,7 @@ const address = new URL(`${base}/`, Astro.site).href
 
 const title = 'Folio: self-hosted Markdown notes that work offline'
 const description =
-  'A private notebook for your own server. Every note is a plain Markdown file, with diagrams, canvases and charts. Optional AI for research and projects. Works offline on phone and computer.'
+  'A private notebook for your own server. Every note is a plain Markdown file, with diagrams, canvases, sheets and charts. Optional AI for research and projects. Works offline on phone and computer.'
 
 const blocks = [
   {
@@ -37,6 +37,13 @@ const blocks = [
     alt: 'A table of trails with a chart of their ascent below it',
     shot: 'chart',
     guide: docs('write/charts/'),
+  },
+  {
+    name: 'Sheets',
+    text: 'Calculate in a spreadsheet with formulas, formatting and tabs, and use its cells anywhere in the note.',
+    alt: 'A sheet with the costs of a weekend, and the tools for its cells above it',
+    shot: 'sheet',
+    guide: docs('write/sheets/'),
   },
   {
     name: 'Views',
@@ -85,7 +92,7 @@ const assistant = [
   },
   {
     name: 'PDFs and other files',
-    text: 'Work on a paper, a table or a canvas together.',
+    text: 'Work on a paper, a sheet or a canvas together.',
     alt: 'A PDF with a highlighted sentence, and a chat about it beside it',
     shot: 'pdf-chat',
     guide: docs('ai/files/'),

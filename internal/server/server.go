@@ -206,14 +206,15 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 
 // appPolicy is the Content-Security-Policy of the app's own pages.
 // Video players and oEmbed addresses of other sites: see web/src/editor/media/hosted.ts.
+// A spreadsheet asks the engine that calculates it for every cell while it draws, so that runs in
+// the page as WebAssembly, and not in a worker. Text still can't run as a script.
 func appPolicy(origin string) string {
-	return `default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
+	return `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https: http: data:; media-src 'self' blob: https: http:; font-src 'self' data:; connect-src 'self' blob: https://www.youtube.com/oembed https://vimeo.com/api/oembed.json; manifest-src 'self'; frame-src ` + origin + `/embed.html https://www.youtube-nocookie.com/embed/ https://player.vimeo.com/video/; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`
 }
 
-// The workers that check the spelling and make a PDF run WebAssembly. They can load that and
-// other files of Folio, and nothing else. A worker follows the policy of its own file, so the
-// pages don't need to allow WebAssembly. Vite names the files after
-// web/src/spelling/spelling.worker.ts and web/src/pdf/pdfMaker.worker.ts.
+// The workers that check the spelling and make a PDF run WebAssembly as well. They can load that
+// and other files of Folio, and nothing else: a worker follows the policy of its own file. Vite
+// names the files after web/src/spelling/spelling.worker.ts and web/src/pdf/pdfMaker.worker.ts.
 const (
 	spellingWorker = "/assets/spelling.worker-"
 	pdfWorker      = "/assets/pdfMaker.worker-"

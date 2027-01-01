@@ -22,7 +22,7 @@ import { sha256 } from '../lib/sha256'
 import type { Session } from '../session/session'
 import { LocalIndex, type LocalHits } from '../sync/localIndex'
 import { project } from '../sync/model'
-import { htmlPath, tablePath, textPath } from '../vault/fileTypes'
+import { htmlPath, sheetPath, tablePath, textPath } from '../vault/fileTypes'
 import { availableName, basename, dirname } from '../vault/paths'
 import { bytes } from '../vault/validation'
 import { relink } from './relink'
@@ -199,7 +199,8 @@ export class DemoServer {
   /** A version of an attachment has its text too, if it is a text file. */
   private async withText(version: Revision): Promise<Revision> {
     const { kind, path } = version
-    if (kind !== 'asset' || ![textPath, tablePath, htmlPath].some((type) => type.test(path))) return version
+    if (kind !== 'asset' || ![textPath, tablePath, htmlPath, sheetPath].some((type) => type.test(path)))
+      return version
     return { ...version, text: await (await this.content(version))?.text() }
   }
 

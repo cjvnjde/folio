@@ -15,6 +15,7 @@ import (
 	"folio/internal/document"
 	"folio/internal/pdf"
 	"folio/internal/server"
+	"folio/internal/sheet"
 	"folio/internal/tools"
 	"folio/internal/vault"
 	"folio/web"
@@ -41,6 +42,8 @@ func serve(ctx context.Context, cfg config) error {
 	})
 	store.SetDocumentExtractor(document.Supported, document.ExtractSections)
 	cfg.ai.Web.PDFs, cfg.mcp.Web.PDFs = pdfs, pdfs
+	sheets := sheet.NewEngine(filepath.Join(cfg.data, "cache", "sheets"))
+	cfg.ai.Sheets, cfg.mcp.Sheets = sheets, sheets
 	assistant, err := ai.New(cfg.ai, store)
 	if err != nil {
 		return err

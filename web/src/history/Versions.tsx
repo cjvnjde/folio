@@ -15,7 +15,7 @@ import type { Vault } from '../sync/types'
 import type { EditorProps } from '../editor/types'
 import { errorMessage } from '../lib/errors'
 import { clock, day, fullDate } from '../vault/dates'
-import { textLook } from '../vault/fileTypes'
+import { sheetPath, textLook } from '../vault/fileTypes'
 import { label } from '../vault/titles'
 import './history.css'
 
@@ -65,7 +65,7 @@ function VersionContent({
 /** The text that a file has now, with what is not saved yet. */
 function useFileText(item: Entry, readAsset: Vault['readAsset']) {
   const { id, hash } = item
-  const readable = item.kind === 'asset' && !item.deleted && !!textLook(item)
+  const readable = item.kind === 'asset' && !item.deleted && (!!textLook(item) || sheetPath.test(item.path))
   const [text, setText] = useState<string>()
   useEffect(() => {
     let left = false

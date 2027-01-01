@@ -27,6 +27,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 
 	"folio/internal/pdf"
+	"folio/internal/sheet"
 	"folio/internal/vault"
 )
 
@@ -44,6 +45,8 @@ var Shared = []Tool{
 	foldSections,
 	// Attachments and canvases: asset.go and canvas.go
 	readAsset, readCanvas, editCanvas,
+	// Spreadsheets, which read_asset reads: sheet.go
+	editSheet,
 	// Discussions: threads.go
 	listThreads, createThread, reply, resolve, reopen, reanchorThread, deleteThread,
 	// The public web: web.go, papers.go and download.go
@@ -97,6 +100,8 @@ type Call struct {
 	Web     *WebAccess
 	// PDFs reads those of the vault.
 	PDFs *pdf.Reader
+	// Sheets calculates spreadsheets.
+	Sheets *sheet.Engine
 	// Search finds pages for a caller that has a search service of its own.
 	Search func(context.Context, WebSearch) ([]WebResult, error)
 	Limits Limits

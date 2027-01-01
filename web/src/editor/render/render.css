@@ -858,32 +858,32 @@
 }
 /* Round corners like every other block. Collapsed borders can't be round, so each cell
    draws only the lines after it. A cell over several rows would break these lines. */
-.fr-widget table:not(:has([rowspan])) {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) {
   --round: calc(var(--corner-m) - 1px);
   border: 1px solid var(--grid-line, var(--line));
   border-collapse: separate;
   border-spacing: 0;
   border-radius: var(--corner-m);
 }
-.fr-widget table:not(:has([rowspan])) > * > tr > * {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > * > tr > * {
   border-width: 0 1px 1px 0;
 }
-.fr-widget table:not(:has([rowspan])) > * > tr > :last-child {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > * > tr > :last-child {
   border-right-width: 0;
 }
-.fr-widget table:not(:has([rowspan])) > :last-child > :last-child > * {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > :last-child > :last-child > * {
   border-bottom-width: 0;
 }
-.fr-widget table:not(:has([rowspan])) > :first-child > :first-child > :first-child {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > :first-child > :first-child > :first-child {
   border-top-left-radius: var(--round);
 }
-.fr-widget table:not(:has([rowspan])) > :first-child > :first-child > :last-child {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > :first-child > :first-child > :last-child {
   border-top-right-radius: var(--round);
 }
-.fr-widget table:not(:has([rowspan])) > :last-child > :last-child > :first-child {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > :last-child > :last-child > :first-child {
   border-bottom-left-radius: var(--round);
 }
-.fr-widget table:not(:has([rowspan])) > :last-child > :last-child > :last-child {
+.fr-widget table:not(.drawn-sheet, :has([rowspan])) > :last-child > :last-child > :last-child {
   border-bottom-right-radius: var(--round);
 }
 .fr-widget :is(code, pre),

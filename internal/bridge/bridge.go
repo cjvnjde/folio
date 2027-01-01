@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"folio/internal/backup"
+	"folio/internal/sheet"
 	"folio/internal/tools"
 	"folio/internal/vault"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -46,6 +47,8 @@ type Config struct {
 	// WebAccess optionally supplies a shared runtime-configurable WebAccess (without
 	// assistant-only provider search).
 	WebAccess *tools.WebAccess
+	// Sheets calculates spreadsheets.
+	Sheets *sheet.Engine
 	// Screens are the browsers that can draw canvases.
 	Screens *tools.Screens
 }

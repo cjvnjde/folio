@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"folio/internal/links"
+	"folio/internal/merge"
 	"folio/internal/offset"
+	"folio/internal/sheet"
 	"folio/internal/vault"
 )
 
@@ -115,6 +117,11 @@ var patchNote = Define(Tool{
 			return err
 		}
 		if ch.Before.Kind == vault.KindAsset {
+			if sheet.Is(ch.Before.Path) {
+				if _, err := sheet.Parse([]byte(ch.Text)); err != nil {
+					return problem("invalid_arguments", "The sheet could not be opened any more: "+err.Error()+". Use edit_sheet.")
+				}
+			}
 			ch.Kind, ch.Path = vault.OpKindAsset, ch.Before.Path
 			ch.Data, ch.Text = []byte(ch.Text), ""
 		}
@@ -215,6 +222,20 @@ func Difference(before, after string) Edit {
 		end--
 	}
 	return Edit{Span{from, len(before) - end}, after[from : len(after)-end]}
+}
+
+// lineEdits are the lines that differ between two texts.
+func lineEdits(before, after string) (edits []Edit) {
+	line, at, grown := 1, 0, 0
+	for _, one := range merge.Lines(before, after) {
+		for ; line < one.Line; line++ {
+			at += strings.IndexByte(after[at:], '\n') + 1
+		}
+		from := at - grown
+		edits = append(edits, Edit{Span{from, from + len(one.Old)}, one.New})
+		grown += len(one.New) - len(one.Old)
+	}
+	return edits
 }
 
 type attachArgs struct {

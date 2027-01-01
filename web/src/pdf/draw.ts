@@ -6,12 +6,13 @@ import { renderChart } from '../editor/charts/drawChart'
 import { renderView } from '../editor/views/drawView'
 import { icon, type IconName } from '../editor/parts/icons'
 import { Lookups } from '../editor/render/lookups'
-import { markup, type Context, type Print } from '../editor/render/markup'
+import { link, markup, type Context, type Print } from '../editor/render/markup'
 import { special, type DrawnBlock } from '../editor/render/source'
 import { hostedVideo } from '../editor/media/hosted'
 import { firstPage } from '../editor/media/pdf'
 import { svgImage } from '../editor/parts/svgImage'
 import { readText } from '../editor/files/textFile'
+import { loadPart } from '../lib/lazyPart'
 import { loadScenes } from '../editor/whiteboard/whiteboard'
 import type { Vault } from '../sync/types'
 import {
@@ -20,10 +21,12 @@ import {
   htmlPath,
   imagePath,
   pdfPath,
+  sheetPath,
   tablePath,
   textLook,
   videoPath,
 } from '../vault/fileTypes'
+import { resolve } from '../vault/links'
 import { basename } from '../vault/paths'
 import { splitTitle, label } from '../vault/titles'
 import { named, printed, printedPart } from './source'
@@ -172,12 +175,43 @@ function printer(ctx: Context, width: number) {
       host.classList.add('pdf-paper')
       return
     }
+    if (sheetPath.test(path)) return sheetOf(entry, host)
     const look = textLook(entry)
     if (!look) return named('paperclip')
     const text = await readText(entry.id, props.assetURL, signal)
     const content = tablePath.test(path) ? tableOf(text, /\.tsv$/i.test(path)) : await codeOf(name, text)
     host.classList.add('fr-preview')
     host.replaceChildren(...content)
+  }
+
+  /** All tabs of a sheet, as wide as the page at most. */
+  async function sheetOf(entry: Entry, host: HTMLElement) {
+    const { entries, assetURL } = props
+    const { drawFile } = await loadPart(import('../editor/sheet/sheetDrawing'))
+    const tabs = await drawFile(await readText(entry.id, assetURL, signal), {
+      path: entry.path,
+      entries,
+      rows: mostLines,
+      columns: 200,
+      fit: width,
+      find: (target) => resolve(target, true, entry.path, entries),
+      read: (other) => readText(other.id, assetURL, signal),
+      link: (target, wiki) => link(target, wiki, { ...ctx, path: entry.path }),
+    })
+    signal.throwIfAborted()
+    const named = tabs.length > 1
+    host.replaceChildren(
+      ...tabs.flatMap(({ name, table, rows }) => {
+        const title = document.createElement('span')
+        title.className = 'pdf-sheet-name'
+        title.textContent = name
+        return [
+          ...(named ? [title] : []),
+          table,
+          ...(rows > mostLines ? [more(mostLines, rows, 'rows')] : []),
+        ]
+      }),
+    )
   }
 
   // A view or a chart. With a mistake in its settings it shows those, as the source does.

@@ -1,0 +1,4 @@
+/* Files that are held over it go to the cell under the mouse. */
+.full-sheet.is-dropping {
+  outline-offset: -2px;
+}

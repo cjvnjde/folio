@@ -65,7 +65,7 @@ func (a access) call(cfg Config, web *tools.WebAccess) *tools.Call {
 	}
 	now := time.Now()
 	return &tools.Call{
-		Context: a.ctx, Files: a.files(), Folder: a.folder, Web: web, PDFs: cfg.Web.PDFs,
+		Context: a.ctx, Files: a.files(), Folder: a.folder, Web: web, PDFs: cfg.Web.PDFs, Sheets: cfg.Sheets,
 		Limits: tools.Limits{Picture: pictureLimit, Raw: assetPart, File: cfg.UploadLimit},
 		Now:    now, Since: now.Add(-recently), Author: "mcp", Attachments: cfg.Attachments,
 	}

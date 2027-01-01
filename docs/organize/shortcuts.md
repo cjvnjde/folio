@@ -73,11 +73,11 @@ These also work while you write a title or a chat message.
 
 ## In an open file
 
-These work in a [PDF, a table, a text file or a canvas](../ai/files.md) that is open over the note or on its own page.
+These work in a [PDF, a table, a sheet, a text file or a canvas](../ai/files.md) that is open over the note or on its own page.
 
 | Keys | Action |
 | --- | --- |
-| Mod+F | Find in a PDF or a text file |
+| Mod+F | Find in a PDF, a sheet or a text file |
 | Mod+Z | Undo a change, or the last quote from a PDF |
 | Mod+Shift+Z | Redo a change |
 | Escape | Go back to the note below it |

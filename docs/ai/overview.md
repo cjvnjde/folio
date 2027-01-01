@@ -13,7 +13,7 @@ With AI turned on, Folio has an assistant that can read, write and organize your
 | [A chat in a folder](projects.md#chat-in-a-folder) | Work across a project or folder, with its project notes and file list |
 | [A chat without a note](chat.md#chat-without-a-note) | Research, and what belongs to no note |
 | [A chat beside your notes](chat.md#work-on-several-notes-from-one-chat) | Several notes one after the other, from one chat |
-| [A file over the note](files.md) | PDFs, Office files, e-books, tables, canvases and code: ask about what you see, and change what can be changed |
+| [A file over the note](files.md) | PDFs, Office files, e-books, tables, sheets, canvases and code: ask about what you see, and change what can be changed |
 | [A comment](comments.md) | One passage, table, diagram or picture |
 | [An automation](scheduled-tasks.md) | Work that comes back every day, week or month |
 
@@ -40,6 +40,7 @@ In the text of a note, a small model can also [suggest the next words](../write/
 | [Point to something](chat.md#point-to-something) | “Does this passage fit this picture?” |
 | Edit a [file](../write/text-files.md) | “Add a column with the walking time to trails.csv.” |
 | Analyze data ([Python sandbox](../install/docker.md#python-sandbox-for-data-analysis)) | “Run a paired t-test on experiment.csv and plot the comparison.” |
+| Calculate | “Make a [sheet](../write/sheets.md) for the costs of our trip, with a sum for each person.” |
 | Draw | “Draw our weekend in Porto on a [canvas](../write/canvases.md).” |
 | [Make a picture](pictures.md) | “Make a watercolor of a fox in the snow.” |
 | Build a [small tool](../write/interactive-html.md) | “Add a slider that shows my walking time for 6 km.” |

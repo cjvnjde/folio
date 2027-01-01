@@ -15,8 +15,8 @@ import (
 
 // xlsxArgs are optional spreadsheet selectors for read_asset.
 type xlsxArgs struct {
-	Sheet    string `json:"sheet,omitempty" jsonschema:"XLSX: sheet name or 1-based index"`
-	Range    string `json:"range,omitempty" jsonschema:"XLSX: A1 range, e.g. A1:F50"`
+	Sheet    string `json:"sheet,omitempty" jsonschema:"Name or 1-based index"`
+	Range    string `json:"range,omitempty" jsonschema:"In a sheet, e.g. A1:F50"`
 	Formulas bool   `json:"formulas,omitempty" jsonschema:"XLSX: include cell formulas"`
 }
 

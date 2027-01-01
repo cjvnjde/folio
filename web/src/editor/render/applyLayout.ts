@@ -4,7 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import type { BlockLayout } from '../../api'
 import { markdownSupport } from '../../markdown/grammar'
 import { findAgain, matches } from '../../markdown/passages'
-import { linkedFile, tablePath } from '../../vault/fileTypes'
+import { linkedFile, sheetPath, tablePath } from '../../vault/fileTypes'
 import { buffer } from '../text/buffer'
 import { decorate } from '../preview/decorate'
 import { guessHeight } from './guessHeight'
@@ -114,8 +114,9 @@ function newSize(
       ? { ...size, height: 0 }
       : { ...size, width: 0, fullWidth: false }
   if (!size.width) size.width = Math.round(measured.width)
-  // The rows of a CSV file are as high as before in any width.
-  const rows = tablePath.test(linkedFile(block.target ?? ''))
+  // The rows of a CSV file or a sheet are as high as before in any width.
+  const file = linkedFile(block.target ?? '')
+  const rows = tablePath.test(file) || sheetPath.test(file)
   if (!size.height && measured.width && !rows)
     size.height = Math.min(maximum, Math.round((measured.height * size.width) / measured.width))
   return size

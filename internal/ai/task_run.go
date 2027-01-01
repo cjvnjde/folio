@@ -401,7 +401,7 @@ func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work,
 }
 
 // inTask are the tools with which a scheduled run can change something.
-var inTask = []string{"create_note", "create_folder", "patch_note", "write_note", "attach_file"}
+var inTask = []string{"create_note", "create_folder", "patch_note", "write_note", "attach_file", "edit_sheet"}
 
 // taskTool tells whether a scheduled run has a tool. It has no browser to look at
 // a canvas with, and nobody who looks at its pictures.

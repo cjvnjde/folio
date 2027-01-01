@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"folio/internal/sheet"
 )
 
 // The guide tells a model how to work with Folio, in topics that it loads when
@@ -57,6 +59,8 @@ var (
 	skillsGuide string
 	//go:embed guide/research.md
 	researchGuide string
+	//go:embed guide/sheets.md
+	sheetGuide string
 	//go:embed guide/icons.md
 	iconGuide string
 	//go:embed guide/collapse.md
@@ -111,6 +115,15 @@ var Topics = []Topic{{
 	Text:  chartGuide,
 	Words: []string{"chart*", "graph", "graphs", "histogram*"},
 	Signs: []string{"folio-chart"},
+}, {
+	Name: "sheets",
+	Description: "Sheets: spreadsheets in .sheet files. " +
+		"ALWAYS load this when the owner wants a spreadsheet or a table that calculates, or one changed. " +
+		"Not for plain tables, nor to read one.",
+	Text:  sheetGuide,
+	Tools: []string{"edit_sheet"},
+	Words: []string{"spreadsheet*", "sheet", "sheets"},
+	Signs: []string{sheet.Ext + ")", sheet.Ext + "]]", sheet.Ext + "|"},
 }, {
 	Name: "schedule",
 	Description: "Automations: what Folio runs on a schedule, such as a Friday summary. " +

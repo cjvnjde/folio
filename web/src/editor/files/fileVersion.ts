@@ -1,11 +1,12 @@
 import type { Revision } from '../../api'
 import { demo } from '../../lib/demo'
 import { saveFile } from '../../lib/saveFile'
-import { canvasPath, textLook } from '../../vault/fileTypes'
+import { canvasPath, sheetPath, textLook } from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
 import { asset, fileTitle, saveAsset } from '../media/asset'
 import { action, showError, unavailable } from '../parts/blockTools'
 import { readText, showText } from './textFile'
+import { sheetWindow } from '../sheet/sheet'
 import { whiteboard } from '../whiteboard/whiteboard'
 import '../render/render.css'
 
@@ -40,8 +41,10 @@ export function renderFile(host: HTMLElement, { row, url, text, other }: Version
   const assetURL = () => ready
   const look = textLook(row)
   const canvas = canvasPath.test(row.path)
-  host.classList.toggle('fr-asset', !look && !canvas)
-  if (!look && !canvas) {
+  const sheet = sheetPath.test(row.path)
+  const shows = !!look || canvas || sheet
+  host.classList.toggle('fr-asset', !shows)
+  if (!shows) {
     void asset(host, entry, assetURL, signal)
     return () => controller.abort()
   }
@@ -59,6 +62,7 @@ export function renderFile(host: HTMLElement, { row, url, text, other }: Version
   const draw = async () => {
     const showTools = (_: string, ...buttons: HTMLElement[]) => tools.prepend(...buttons)
     if (canvas) return whiteboard(body, entry, { props: { assetURL }, signal, showTools })
+    if (sheet) return sheetWindow(body, entry, { props: { assetURL }, signal, showTools: () => {} }, { text })
     const content = text ?? (await readText(entry.id, assetURL, signal))
     // A window is smaller while it opens, and the columns of a table would stay too narrow.
     const opening = host.closest('dialog')?.getAnimations() ?? []

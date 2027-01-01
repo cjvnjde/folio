@@ -16,7 +16,7 @@ export function LinkField({
   onRemove,
   onClose,
 }: {
-  link?: Link
+  link?: Pick<Link, 'target' | 'wiki'>
   /** Whether the owner hid a file. */
   hides: (file: Entry) => boolean
   find: (typed: string) => Entry[]

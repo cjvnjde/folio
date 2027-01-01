@@ -37,6 +37,10 @@ export interface FileProps extends Pick<Vault, 'assetURL' | 'openAsset' | 'editA
   vimMode: boolean
   onSave: () => void
   onError: (message: string) => void
+  /** Opens a link. `words` are those that it cites. */
+  onLink: (target: string, wiki: boolean, sourcePath?: string, words?: string) => void
+  /** Stores one file beside the other attachments of the note, or of the file on its own page. */
+  onUpload: (file: File) => Promise<Entry>
   // Comments are AI threads. Without AI, hide every way to start one.
   comments: boolean
   /** Asks it about a part of the file. */

@@ -82,7 +82,7 @@ A folder can hold files that Folio doesn't show, such as hidden ones that anothe
 
 Once a day, Folio moves pictures and other files there that no note mentions. A comment, a chat and a note in the trash count as mentions too, and so does a picture that you made from another one: the original stays. What the assistant [saved from the web](../ai/research.md#save-files-and-pages) stays as long as the chat is there.
 
-A web page, a canvas and any [text or code file](../write/text-files.md) keep the files that they name, as long as they stay themselves. So link the main file of a paper in a note, and its chapters and figures stay too. In LaTeX the name can be without its ending, as in `\includegraphics{plot}`.
+A web page, a sheet, a canvas and any [text or code file](../write/text-files.md) keep the files that they name, as long as they stay themselves. So link the main file of a paper in a note, and its chapters and figures stay too. In LaTeX the name can be without its ending, as in `\includegraphics{plot}`.
 
 - Such a file comes back by itself when you mention it again, undo the edit that removed it, or [go back to a version](version-history.md) that shows it.
 - As long as an earlier version of a note shows it, it stays in the trash, even for more than 30 days. Only **Clear trash** deletes it earlier.

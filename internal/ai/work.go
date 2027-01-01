@@ -12,6 +12,7 @@ import (
 
 	"folio/internal/pdf"
 	"folio/internal/sandbox"
+	"folio/internal/sheet"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -82,6 +83,7 @@ type work struct {
 	changes     // and with them the vault as the run sees it
 	web         *tools.WebAccess
 	pdfs        *pdf.Reader
+	sheets      *sheet.Engine
 	sandbox     *sandbox.Client
 	lookBack    func(ctx context.Context, query, chat string, from int) (tools.Fields, error)
 	now         time.Time      // on the owner's clock
@@ -147,7 +149,7 @@ type work struct {
 // a scheduled task has none.
 func (s *Service) newWork(q RunRequest, now time.Time) *work {
 	return &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, sandbox: s.sandbox, now: now, since: time.Now(),
+		RunRequest: q, web: s.web, pdfs: s.pdfs, sheets: s.sheets, sandbox: s.sandbox, now: now, since: time.Now(),
 		attachments: s.attachments, uploadLimit: s.uploadLimit, callsLeft: s.maxCalls, crew: s.crew(),
 		changes: changes{staged: stage(s.docs), run: q.ID, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{}},
 	}

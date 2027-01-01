@@ -52,6 +52,7 @@ import { __iconData as plus } from 'lucide-react/icons/plus'
 import { __iconData as quote } from 'lucide-react/icons/quote'
 import { __iconData as radical } from 'lucide-react/icons/radical'
 import { __iconData as shapes } from 'lucide-react/icons/shapes'
+import { __iconData as sheet } from 'lucide-react/icons/sheet'
 import { __iconData as sigma } from 'lucide-react/icons/sigma'
 import { __iconData as sliders } from 'lucide-react/icons/sliders-horizontal'
 import { __iconData as smile } from 'lucide-react/icons/face-slightly-smiling'
@@ -140,6 +141,7 @@ export const icons = {
   rowAbove,
   rowBelow,
   shapes,
+  sheet,
   sigma,
   sliders,
   smile,

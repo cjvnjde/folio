@@ -14,7 +14,7 @@ export class Lookups {
   private made: Lookup[] = []
   // The last list of files in which everything was the same.
   private checked?: Entry[]
-  private readonly followed = new Map<string, () => void>()
+  private readonly followed = new Map<string, Set<(entries: Entry[]) => void>>()
   // The files that the views in the block show, and what draws them again.
   private listed?: Entry[]
   private readonly views = new Set<(entries: Entry[]) => void>()
@@ -32,8 +32,8 @@ export class Lookups {
     return this.made.some(({ found }) => found.length === 1 && found[0].kind === 'note')
   }
   /** The block itself shows each new version of a file, so it doesn't have to be drawn again. */
-  follow(id: string, show: () => void) {
-    this.followed.set(id, show)
+  follow(id: string, show: (entries: Entry[]) => void) {
+    this.followed.set(id, (this.followed.get(id) ?? new Set()).add(show))
   }
   /** A view in the block can show any file, so it is drawn again after each change. */
   followAll(entries: Entry[], show: (entries: Entry[]) => void) {
@@ -43,7 +43,7 @@ export class Lookups {
   /** Whether only files changed that are followed. It then shows them. */
   followedTo(entries: Entry[]) {
     if (!this.complete || !(this.followed.size || this.views.size)) return false
-    const changed = new Set<() => void>()
+    const changed = new Set<(entries: Entry[]) => void>()
     const made = this.made.map((lookup) => ({
       ...lookup,
       found: resolve(lookup.target, lookup.wiki, lookup.path, entries),
@@ -55,7 +55,7 @@ export class Lookups {
         found.every((entry, j) => {
           if (same(entry, before[j])) return true
           const show = sameFile(entry, before[j]) && this.followed.get(entry.id)
-          if (show) changed.add(show)
+          if (show) for (const one of show) changed.add(one)
           return !!show
         })
       )
@@ -63,7 +63,7 @@ export class Lookups {
     if (!known) return false
     this.made = made
     this.checked = entries
-    for (const show of changed) show()
+    for (const show of changed) show(entries)
     if (this.listed !== entries) for (const show of this.views) show(entries)
     this.listed = entries
     return true

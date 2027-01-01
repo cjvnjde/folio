@@ -89,19 +89,19 @@ func TestWebAppFiles(t *testing.T) {
 	// Only the isolated document may run a note's scripts, and nothing but them.
 	page := a.call("GET", "/n/note", "", 200).Header().Get("Content-Security-Policy")
 	embed := a.call("GET", "/embed.html", "", 200).Header().Get("Content-Security-Policy")
-	if !strings.Contains(page, "script-src 'self';") || !strings.HasPrefix(embed, "sandbox allow-scripts; default-src 'none'") {
+	if !strings.Contains(page, "script-src 'self' 'wasm-unsafe-eval';") || !strings.HasPrefix(embed, "sandbox allow-scripts; default-src 'none'") {
 		t.Errorf("policies: %q, %q", page, embed)
 	}
-	// Only the workers that check the spelling and make a PDF may run WebAssembly.
+	// The workers that check the spelling and make a PDF run WebAssembly too, but reach no other site.
 	for path, want := range map[string]bool{
-		"/":                              false,
-		"/assets/index-abc.js":           false,
-		"/assets/spelling.worker-abc.js": true,
-		"/assets/pdfMaker.worker-abc.js": true,
+		"/":                              true,
+		"/assets/index-abc.js":           true,
+		"/assets/spelling.worker-abc.js": false,
+		"/assets/pdfMaker.worker-abc.js": false,
 	} {
-		h := a.call("GET", path, "", 200).Header()
-		if got := strings.Contains(h.Get("Content-Security-Policy"), "'wasm-unsafe-eval'"); got != want {
-			t.Errorf("%s: %v", path, h)
+		policy := a.call("GET", path, "", 200).Header().Get("Content-Security-Policy")
+		if !strings.Contains(policy, "script-src 'self' 'wasm-unsafe-eval';") || strings.Contains(policy, "https:") != want {
+			t.Errorf("%s: %s", path, policy)
 		}
 	}
 	a.call("GET", "/missing", "", http.StatusNotFound)

@@ -94,6 +94,31 @@ describe('changes of a version', () => {
     expect(describeEdit(row)).toBe(text)
   })
 
+  it.each<[string, object[], string]>([
+    ['a cell', [{ id: 'a', name: 'Trip', layout: 'x', cells: { A1: 'Hotel', B1: 412 } }], 'B1: -400-+412+'],
+    ['a new cell', [{ id: 'a', name: 'Trip', cells: { A1: 'Hotel', A2: true, B1: 400 } }], 'A2: +true+'],
+    ['a cleared cell', [{ id: 'a', name: 'Trip', cells: { B1: 400 } }], 'A1: -Hotel-'],
+    [
+      'looks',
+      [{ id: 'a', name: 'Trip', cells: { A1: 'Hotel', B1: 400 }, looks: { A1: { bold: true } } }],
+      'Formatting',
+    ],
+    [
+      'a new tab',
+      [
+        { id: 'a', name: 'Trip', cells: { A1: 'Hotel', B1: 400 } },
+        { id: 'b', name: 'Gear' },
+      ],
+      'New tab +Gear+',
+    ],
+    ['another tab', [{ id: 'b', name: 'Gear' }], 'New tab +Gear+'],
+  ])('describes %s in a sheet', (_, tabs, text) => {
+    const sheet = (tabs: object[]) => JSON.stringify({ type: 'folio-sheet', version: 1, tabs })
+    const before = [{ id: 'a', name: 'Trip', cells: { A1: 'Hotel', B1: 400 } }]
+    const path = 'Trips/assets/Budget.sheet'
+    expect(describeEdit({ path, text: sheet(tabs) }, { path, text: sheet(before) })).toBe(text)
+  })
+
   it('starts a long line near the change', () => {
     const start = 'All of us will meet at the northern jetty at '
     expect(describeEdit({ text: start + 'nine' }, { text: start + 'ten' })).toBe(

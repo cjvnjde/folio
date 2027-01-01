@@ -14,6 +14,7 @@ import (
 	"folio/internal/document"
 	"folio/internal/offset"
 	"folio/internal/pdf"
+	"folio/internal/sheet"
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -142,8 +143,8 @@ func (w *work) showAround(entry vault.Entry, parts []Passage, room int) (int, er
 		}
 		return w.includeAround(entry.Path, doc.Text, parts, room), nil
 	}
-	if tools.IsCanvas(entry.Path) {
-		return 0, nil // read_canvas shows it.
+	if tools.IsCanvas(entry.Path) || sheet.Is(entry.Path) {
+		return 0, nil // read_canvas or read_asset shows it.
 	}
 	data, err := readAsset(w.staged, entry)
 	if err != nil {

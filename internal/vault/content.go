@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"folio/internal/merge"
+	"folio/internal/sheet"
 )
 
 // validNote tells whether something can be the text of a note. Text files are merged under
@@ -149,7 +150,7 @@ func (w *work) replaceAsset(h *item, data []byte) error {
 	return nil
 }
 
-// combineFiles merges a new version of a canvas or text file with the changes that
+// combineFiles merges a new version of a canvas, sheet or text file with the changes that
 // the client hadn't seen. It returns nil for other files, and without the version
 // that the client started from.
 func (w *work) combineFiles(h *item, data []byte, later bool) (merged []byte, summary string, err error) {
@@ -175,6 +176,10 @@ func (w *work) combineFiles(h *item, data []byte, later bool) (merged []byte, su
 	}
 	if canvas {
 		merged, summary = merge.Canvas(versions[0], versions[1], data, later)
+		return merged, summary, nil
+	}
+	if sheet.Is(h.Path) {
+		merged, summary = sheet.Merge(versions[0], versions[1], data, later)
 		return merged, summary, nil
 	}
 	base, current, incoming := string(versions[0]), string(versions[1]), string(data)

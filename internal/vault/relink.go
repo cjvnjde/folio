@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"maps"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"folio/internal/links"
+	"folio/internal/sheet"
 )
 
 // rewriteMoves changes the links of other notes along with the files that this
@@ -42,10 +44,10 @@ func (w *work) rewriteMoves(external bool) error {
 			}
 		}
 	}
-	if len(affected) == 0 {
-		return nil
-	}
 	after := links.NewIndex(pathsFor(w.heads))
+	if err := w.relinkSheets(after, external); err != nil || len(affected) == 0 {
+		return err
+	}
 	for id := range affected {
 		h := w.heads[id]
 		if h == nil || h.Deleted {
@@ -77,6 +79,52 @@ func (w *work) rewriteMoves(external bool) error {
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// relinkSheets changes the links in sheets, when a file has another path. There are few of
+// them, so nothing keeps track of where they lead.
+func (w *work) relinkSheets(after *links.Index, external bool) error {
+	moved := false
+	var sheets []string
+	for id, h := range w.heads {
+		old := w.s.items[id]
+		moved = moved || h != old && old != nil && !h.Deleted && !old.Deleted && h.Kind != KindFolder && old.Path != h.Path
+		// One that this change writes is as its writer wants it.
+		if old != nil && !h.Deleted && !old.Deleted && h.Kind == KindAsset && sheet.Is(h.Path) && h.Hash == old.Hash && h.Size <= MaxNoteBytes {
+			sheets = append(sheets, id)
+		}
+	}
+	if !moved {
+		return nil
+	}
+	for _, id := range sheets {
+		h := w.heads[id]
+		if external && w.s.unread[h.Path] {
+			continue
+		}
+		data, err := w.s.blobs.ReadFile(h.Hash)
+		if err != nil {
+			return err
+		}
+		if data = sheet.Relink(data, w.s.index.links, after, w.s.items[id].Path, h.Path); data == nil {
+			continue
+		}
+		if external {
+			if err := w.s.checkWrite(h.Path); errors.Is(err, ErrRejected) {
+				continue
+			} else if err != nil {
+				return err
+			}
+		}
+		digest := hash(data)
+		if err := w.s.saveBlob(digest, bytes.NewReader(data)); err != nil {
+			return err
+		}
+		w.corrected[id] = true
+		h = w.touch(id)
+		h.Hash, h.Size = digest, int64(len(data))
 	}
 	return nil
 }

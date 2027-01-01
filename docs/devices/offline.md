@@ -19,7 +19,7 @@ Folio works without a connection, in the browser and as an app. Your changes go 
 | Search in notes, links, tags and views | All chats, also earlier ones, and answers to comments |
 | Pictures and files, also new ones | Pictures and videos from the web |
 | Recording [voice notes](../write/voice-notes.md) | Turning them into text. It follows by itself later |
-| Diagrams, canvases, equations, [CSV, text and code files](../write/text-files.md) | Clearing the trash, ZIP downloads |
+| Diagrams, canvases, [sheets](../write/sheets.md), equations, [CSV, text and code files](../write/text-files.md) | Clearing the trash, ZIP downloads |
 | Writing comments | Signing in |
 | | Opening [Office files and e-books](../ai/files.md#office-files-and-e-books) |
 

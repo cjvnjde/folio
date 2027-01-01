@@ -302,11 +302,11 @@ The event stream sends provisional `delta` text and `progress` labels. A progres
 type ProposedEdit = {from: number, to: number, expected: string, replacement: string, layout?: BlockLayout}
 type VaultAction = {
   kind: 'edit' | 'move' | 'create_note' | 'create_folder' | 'copy' | 'trash' | 'restore'
-    | 'edit_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread' | 'icon' | 'fold'
+    | 'edit_file' | 'create_file' | 'edit_canvas' | 'create_canvas' | 'thread' | 'delete_thread' | 'icon' | 'fold'
   path: string        // where the file is at this point, after the actions before
   entry?: Entry       // the file, as the run saw it. Absent for one that an earlier action makes
   to?: string         // move
-  text?: string       // create_note
+  text?: string       // create_note, create_file
   edits?: ProposedEdit[]  // edit, edit_file
   canvas?: CanvasEdit[]   // edit_canvas, create_canvas
   revision?: number   // restore this version instead of a file from Trash

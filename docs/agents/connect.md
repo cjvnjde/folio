@@ -3,7 +3,7 @@ title: Connect an agent
 description: Let Claude Code and other AI agents read and edit your Folio notes over MCP, with a token or OAuth, and limit what they may do.
 ---
 
-Folio has a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). An agent such as Claude Code can search your notes, write new ones, answer comments and draw on canvases. It has most tools of the [assistant in the app](../ai/chat.md), but can't make pictures, use other MCP servers, or see your chats and what Folio remembers about you.
+Folio has a server for the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). An agent such as Claude Code can search your notes, write new ones, answer comments, draw on canvases and fill sheets. It has most tools of the [assistant in the app](../ai/chat.md), but can't make pictures, use other MCP servers, or see your chats and what Folio remembers about you.
 
 You don't need an AI provider in Folio for this. The agent brings its own model.
 

@@ -1,0 +1,73 @@
+/* A sheet that is only to look at. It has the sizes of its file, and not those of the tables of
+   a note. */
+.drawn-sheet.drawn-sheet {
+  min-width: 0;
+  display: table;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 0;
+  overflow: visible;
+  font:
+    12px/1.35 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+}
+.drawn-sheet.drawn-sheet td {
+  height: inherit;
+  min-width: 0;
+  padding: 2px 5px;
+  border: 0;
+  overflow: hidden;
+  text-align: start;
+  vertical-align: bottom;
+  white-space: pre;
+  background: no-repeat center / 100% calc(100% - 6px);
+}
+.drawn-sheet.has-grid td {
+  border: 1px solid var(--line);
+}
+/* On a color, text is dark in both themes, as in the open sheet. */
+.drawn-sheet.drawn-sheet td.is-filled {
+  color: #242424;
+}
+.drawn-sheet-icon {
+  float: left;
+  margin-inline-end: 4px;
+}
+/* The cells scroll below the tabs, which stay. */
+.fr-widget .fr-sheet > .fr-projection {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.drawn-sheet-window {
+  display: block;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+/* Its tabs, if it has several. */
+.drawn-tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-top: 6px;
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+}
+.drawn-tabs button {
+  padding: 3px 9px;
+  color: var(--muted);
+}
+.drawn-tabs button[aria-selected='true'] {
+  color: var(--fg);
+  background: var(--hover);
+}
+.fr-sheet.opens .drawn-sheet td {
+  cursor: cell;
+}

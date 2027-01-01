@@ -171,7 +171,7 @@ var editCanvas = DefineWith(Tool{
 	target, name, note := Target{in.ID, InPlace}, "", vault.Document{}
 	if in.Name != "" {
 		var err error
-		if name, note, err = c.newCanvas(in.Name, in.Note); err != nil {
+		if name, note, err = c.newAsset(in.Name, CanvasExt, in.Note); err != nil {
 			return nil, err
 		}
 		target = newFile
@@ -188,7 +188,7 @@ var editCanvas = DefineWith(Tool{
 		ch.Path = ch.Before.Path
 	} else {
 		// Only now, as a repeated call finds the canvas that it made.
-		if err := cmp.Or(c.unused(name), Free(c.Files, name, vault.KindAsset, "")); err != nil {
+		if err := cmp.Or(c.unused(name, "canvas"), Free(c.Files, name, vault.KindAsset, "")); err != nil {
 			return nil, err
 		}
 		ch.EntityID = newID("asset", ch.OpID)
@@ -209,35 +209,35 @@ var editCanvas = DefineWith(Tool{
 	return out, nil
 })
 
-// newCanvas returns the path of a new canvas: where the app keeps the
+// newAsset returns the path of a new canvas or sheet: where the app keeps the
 // attachments of a note.
-func (c *Call) newCanvas(name, ref string) (string, vault.Document, error) {
-	name = strings.TrimSpace(strings.TrimSuffix(name, CanvasExt))
-	if name == "" || len(name) > 120 || strings.Contains(name, "/") || !vault.ValidPath(name+CanvasExt) {
+func (c *Call) newAsset(name, ext, ref string) (string, vault.Document, error) {
+	name = strings.TrimSpace(strings.TrimSuffix(name, ext)) + ext
+	if name == ext || len(name) > 120+len(ext) || strings.Contains(name, "/") || !vault.ValidPath(name) {
 		return "", vault.Document{}, problem("invalid_arguments", "Use a short title without special characters as the name.")
 	}
 	if ref = cmp.Or(ref, c.Note); ref == "" {
-		return "", vault.Document{}, problem("invalid_arguments", "Give the note that will show the canvas.")
+		return "", vault.Document{}, problem("invalid_arguments", "Give the note that will show it.")
 	}
 	note, err := c.note(ref)
 	if err != nil {
 		return "", note, err
 	}
-	full := path.Join(c.Attachments, name+CanvasExt)
+	full := path.Join(c.Attachments, name)
 	// The folder for all attachments can be one that a limited caller may not write to.
 	if c.Attachments == "" || !Inside(c.Folder, full) {
-		full = path.Join(path.Dir(note.Path), "assets", name+CanvasExt)
+		full = path.Join(path.Dir(note.Path), "assets", name)
 	}
 	full, err = c.destination(full)
 	return full, note, err
 }
 
-// unused makes sure that a new canvas replaces nothing.
-func (c *Call) unused(name string) error {
+// unused makes sure that a new canvas or sheet replaces nothing.
+func (c *Call) unused(name, kind string) error {
 	tree, _ := c.Files.Tree()
 	for _, e := range tree {
 		if !e.Deleted && links.Fold(e.Path) == links.Fold(name) {
-			return problem("exists", "There is already a canvas "+e.Path+". Change it by its id, or choose another name.")
+			return problem("exists", "There is already a "+kind+" "+e.Path+". Change it by its id, or choose another name.")
 		}
 	}
 	return nil

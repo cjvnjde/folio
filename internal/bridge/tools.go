@@ -13,9 +13,9 @@ import (
 
 // What a client tells its model about Folio before the first call. Clients cut
 // long texts, so the rest is in the guide tool.
-const instructions = `Folio is the owner's workspace of Markdown notes, attachments and canvases. Paths start at the root of the vault. An id can be the ID of an entry, its exact path or a copied Folio link.
+const instructions = `Folio is the owner's workspace of Markdown notes, attachments, canvases and sheets. Paths start at the root of the vault. An id can be the ID of an entry, its exact path or a copied Folio link.
 
-Call guide once before you write or change a note. It explains what Folio adds to Markdown: links, tags, templates, skills, automations and lists of notes. Call it with a topic before you draw on a canvas, write interactive HTML or work with comments. When the owner asks how to use Folio or set it up, read the user docs with help before you answer.
+Call guide once before you write or change a note. It explains what Folio adds to Markdown: links, tags, templates, skills, automations and lists of notes. Call it with a topic before you draw on a canvas, change a sheet, write interactive HTML or work with comments. When the owner asks how to use Folio or set it up, read the user docs with help before you answer.
 
 Every change is saved at once. It needs expectedRevision, the revision that you last saw of the entry (0 for something new), and an idempotencyKey of your own. After stale_revision, read the entry again and use a new key. If an answer got lost or says unavailable, repeat the same call with the same key.
 

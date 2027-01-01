@@ -28,7 +28,7 @@ Click a link to a note in an answer, and the note opens **beside the chat**. The
 ![A chat at the right with links to two notes. One of them is open beside it, and a row above has both](../images/chat-notes.webp)
 
 - **“This note” is the open one.** The field shows its name, for example **Work with Packing list**. So you can click a note that the assistant just changed, and say “Make it shorter”.
-- **[Files](files.md) open there too**, such as a PDF, a table or a canvas: “Make this box green”.
+- **[Files](files.md) open there too**, such as a PDF, a sheet or a canvas: “Make this box green”.
 - **Go back to a note** in the row above it, which has all that you opened from this chat. The cross takes one out.
 - **Point to words in several notes:** select them in one note and choose **Chat**, then open the next note and do the same. One message can have all of them.
 - **Close chat** ends it. The open note stays, with the chat of its own.
@@ -56,7 +56,7 @@ Select words and choose **Chat**, or press <kbd>Ctrl/⌘</kbd> <kbd>J</kbd>. A l
 | Cells of a table | Select them, then choose **Chat** |
 | A picture | Rest the mouse on it, or tap it, and choose **Add to chat** |
 | A detail of a PNG, JPEG or WebP picture | Choose **Frame a part for the chat** in the same place, and drag a frame around it |
-| Something in a PDF, a CSV table, a canvas or a text file | [Open the file](files.md#point-to-something-in-it) first |
+| Something in a PDF, a CSV table, a sheet, a canvas or a text file | [Open the file](files.md#point-to-something-in-it) first |
 
 The same numbers are on the page while the chat is there, round for a quote and square for an image. Point at a label or a preview, and its place on the page lights up. Click it to go there. Rest the mouse on a preview to see all of it, and scroll in it if it is long. A label shows the same when its place is not on the screen. The assistant uses these labels in its answers as well.
 
@@ -70,7 +70,7 @@ Type `@` and a name to point to a note, a file, a folder or an [MCP server](mcp-
 
 A folder says where something belongs: “Create a packing list in @Norway”. Its [project note](projects.md) counts too. After `@Trips/`, the list shows what is in there.
 
-To talk about a PDF, a table or a canvas, [open it](files.md).
+To talk about a PDF, a sheet or a canvas, [open it](files.md).
 
 ## Point to another chat
 

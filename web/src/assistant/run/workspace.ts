@@ -9,6 +9,7 @@ import {
   type VaultAction,
 } from '../../api'
 import { editOpenFile } from '../../editor/parts/fullView'
+import { patchSheet } from '../../editor/sheet/patchSheet'
 import { changeIcon } from '../../icons/pageIcons'
 import { decode } from '../../lib/text'
 import type { Patch } from '../../markdown/passages'
@@ -17,7 +18,8 @@ import { changeSections } from '../../sync/folds'
 import { locate, project, type View } from '../../sync/model'
 import type { Queued } from '../../sync/storage'
 import type { Vault } from '../../sync/types'
-import { dirname } from '../../vault/paths'
+import { sheetPath } from '../../vault/fileTypes'
+import { basename, dirname } from '../../vault/paths'
 import { validatePath, validateText } from '../../vault/validation'
 import { abortable } from './abortable'
 import { changeCanvas, createCanvas } from './canvas'
@@ -60,7 +62,9 @@ function check({ kind }: VaultAction, seen: Entry, older: boolean, now?: Entry) 
   // Nothing changes an older version that a copy is made of.
   if (tolerant.has(kind) || (kind === 'copy' && older)) return
   const moved = now.path !== seen.path || !now.deleted !== !seen.deleted
-  if (moved || (!inPlace.has(kind) && !sameContent(now, seen))) throw new Error(targetChanged)
+  // What changed in a sheet goes into the one that is there now.
+  const fits = inPlace.has(kind) || (kind === 'edit_file' && sheetPath.test(seen.path))
+  if (moved || (!fits && !sameContent(now, seen))) throw new Error(targetChanged)
 }
 
 /**
@@ -79,8 +83,8 @@ async function seenText(seen: Entry, now: View | undefined, signal: AbortSignal)
   throw new Error(targetChanged)
 }
 
-/** The text of a file that the assistant saw in the trash. */
-const trashedText = async (seen: Entry, signal: AbortSignal) =>
+/** The text of a file that the assistant saw, also of one in the trash. */
+const versionText = async (seen: Entry, signal: AbortSignal) =>
   decode(await (await fetchAssetVersion(seen, seen.revision, signal)).arrayBuffer()).text
 
 /** The text of a file with some changes. Fails unless every one fits the text it was made for. */
@@ -228,12 +232,15 @@ export async function prepareWorkspace(
       case 'edit_file': {
         const { edits } = action
         target()
+        let change = (text: string) => edited(text, edits)
         if (seen) {
-          const text = seen.deleted ? trashedText(seen, signal) : vault.readAsset(seen.id)
-          edited(await abortable(text, signal), edits)
+          const isSheet = sheetPath.test(path)
+          const text = seen.deleted || isSheet ? versionText(seen, signal) : vault.readAsset(seen.id)
+          const before = await abortable(text, signal)
+          const then = edited(before, edits)
+          if (isSheet) change = (text) => patchSheet(text, before, then)
         }
         steps.push(() => {
-          const change = (text: string) => edited(text, edits)
           // While it is open, the owner can undo it there.
           return editOpenFile(id())?.(change) ?? vault.editAsset(id(), async (text) => change(text))
         })
@@ -255,6 +262,15 @@ export async function prepareWorkspace(
             return createCanvas(props().vault, path, action.canvas ?? [], action.entry, start)
           const copy = await copyAsset(vault, action.entry, path, content)
           if (copy.path !== path) throw new Error(`${path} already exists.`)
+        })
+        break
+      }
+      case 'create_file': {
+        validatePath(staged, path, 'asset')
+        staged = after(staged, { kind: 'create', entityId: crypto.randomUUID(), fileKind: 'asset', path })
+        steps.push(async () => {
+          const made = await vault.upload(new File([action.text], basename(path)), dirname(path))
+          if (made.path !== path) throw new Error(`${path} already exists.`)
         })
         break
       }

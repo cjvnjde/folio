@@ -296,11 +296,19 @@ Nothing is saved while the run works. Its last event has one action for each cha
 
 The page has to stay open while the assistant works on a canvas. The browser also sends back the changed file, so that the server can save it when the page is closed later. After 45 seconds without an answer, the model is told that the canvas could not be opened.
 
+### Sheets
+
+`read_asset` shows a [sheet](../docs/write/sheets.md) in the form of its file, with the result and the look of each formula beside it. `edit_sheet` takes the same form with only what changes ([edit.go](../internal/sheet/edit.go)). The server has the engine, so this needs no browser.
+
+- **The answer** has the `results` of the cells that changed, the `errors` of formulas, and `replaced`: what was in the cells before, so that a model notices when it wrote over a row instead of adding one.
+- **A change** becomes an `edit_file` with one edit for the part of the text that differs. In an open sheet it is one step to undo. A new sheet is a `create_file` with its whole text, and it comes before the edit of the note that shows it.
+- `patch_note` works on a `.sheet` file too, but is refused when the result is no sheet.
+
 ### An open file
 
-A canvas, a PDF, a table, a text file or a web page can [cover the note](architecture.md#a-file-at-full-size), with the chat of the note beside it, or have its own page beside a chat. The chat stays the same one, and the file only adds to the message what the owner looks at:
+A canvas, a sheet, a PDF, a table, a text file or a web page can [cover the note](architecture.md#a-file-at-full-size), with the chat of the note beside it, or have its own page beside a chat. The chat stays the same one, and the file only adds to the message what the owner looks at:
 
-- **`open`** has the ID of the file, the page of a PDF, and in `selected` what is picked, up to 4 KiB: a cell as its row and column, or the IDs of the shapes. The provider gets the path and the link of the file with it, but not what is in the file: the model reads that with `read_asset` or `read_canvas`, from the open page on. A file that is gone by then is left out.
+- **`open`** has the ID of the file, the page of a PDF, and in `selected` what is picked, up to 4 KiB: a cell as its row and column, a range of a sheet such as `Trip!A4:E9`, or the IDs of the shapes. The provider gets the path and the link of the file with it, but not what is in the file: the model reads that with `read_asset` or `read_canvas`, from the open page on. A file that is gone by then is left out.
 - **What is meant.** While a file is open, "this" is the file, and a selection in the note below it doesn't go along.
 - **Changes** come back as `edit_file` and `edit_canvas`, as without an open file. The browser makes them in the open editor as one step to undo (`edit` of [fullView.ts](../web/src/editor/parts/fullView.ts)), and then saves them.
 - **A message that waits** keeps the file that was open when it was written. **Send now** can't add it to an answer about another file.
@@ -317,6 +325,7 @@ Words, pictures, framed details, cells and shapes are all `passages` of a messag
 | A cell of a CSV table | `file`, `quote`, and `place`, such as `row 2, column Height` | The same |
 | A detail of a page or a picture | `file`, `image`, `frame` in percent from the top left corner, and the `page` of a PDF | The detail as a picture of its own, after the whole page or picture, and the text of a PDF |
 | A whole picture | `file`, `image` | The picture |
+| Cells of a sheet | `file`, `quote` with what they show, and `place` with their range | `parts`. The model reads the sheet with `read_asset` |
 | Shapes of a canvas | `file`, `image`, `quote` with their words, and `place` with their IDs | `parts`. The model sees the canvas with `read_canvas` |
 
 What a part means often depends on the rest of its file: the reason for a number on page 20 can be on page 2. So [parts.go](../internal/ai/parts.go) sends up to 100 KiB of text of all these files, and only up to 24 KiB around the parts of a longer one. `omissions` tells what is missing. A file that an earlier message of the chat already brought along is not sent again. A part whose file is gone by the time the message goes out keeps its words.
@@ -834,7 +843,7 @@ A run follows the [project notes](#project-notes) around its target like its pro
 
 **A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model of a normal question, two hours, and takes one of the 16 places.
 
-- It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note` and `attach_file`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`. Only links in other notes may change with it: when a new note has a name that they use for another one, Folio writes the folder into them. A project note is never part of the target, and a run can't change the property `instructions`, or it could tell the next one what to do. Only a new note may have it, exactly as in its template.
+- It has the tools that read, without `read_canvas`, and those in `inTask`: `create_note`, `create_folder`, `patch_note`, `write_note`, `attach_file` and `edit_sheet`. `limited` checks the target at each call, and `keep` checks it again before it saves. The vault checks the folder a third time with `RestrictedFolder`. Only links in other notes may change with it: when a new note has a name that they use for another one, Folio writes the folder into them. A project note is never part of the target, and a run can't change the property `instructions`, or it could tell the next one what to do. Only a new note may have it, exactly as in its template.
 - Its changes are staged like those of a chat, and saved only after a successful answer: one operation for each note, with the source `task` and the text that the run saw as its base. So they merge with what was written meanwhile, and with edits that a browser still has to send. `pages` of the result has the IDs of the notes that were saved, also when a later one failed.
 - With `askFirst`, a run has only the MCP servers in `servers` of the note. A tool with `Tool.Asks` runs only if the agreement allows it, and is declined otherwise. Without it, a run can open all servers and use all of their tools, and `servers` only says which are open from the start. A mention in the text counts for nothing.
 

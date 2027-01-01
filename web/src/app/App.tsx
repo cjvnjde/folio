@@ -25,10 +25,10 @@ import { useHidden } from '../sync/hidden'
 import { usePins } from '../sync/pins'
 import { useVault } from '../sync/useVault'
 import { useTasks } from '../tasks/useTasks'
-import { canvasPath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
 import { automationNotes } from '../vault/noteFolders'
 import { skillEntries } from '../vault/skills'
+import { withoutFormat } from '../vault/titles'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -225,7 +225,7 @@ export default function App({
 
   const picture = useMemo(() => item && iconPicture(vault.entries, item), [vault.entries, item])
   const named = item && standalone(item)
-  const plain = named?.title.replace(canvasPath, '')
+  const plain = named && withoutFormat(named.title)
   const name = named?.icon && !picture ? `${named.icon} ${plain}` : plain
   useBrowserTab((chat ? chats.title : name) || session.vaultName, chat ? undefined : picture, vault.assetURL)
 
@@ -358,7 +358,9 @@ export default function App({
           voice={voice}
           dark={dark}
           vimMode={session.vimMode}
+          assets={session.assets}
           onSave={save}
+          onLink={pages.follow}
           toChat={beside ? toChat : undefined}
           place={pages.filePlace}
         />

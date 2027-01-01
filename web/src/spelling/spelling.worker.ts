@@ -5,8 +5,8 @@ import { errorMessage } from '../lib/errors'
 import { dictionaryFiles, type Language } from './dictionaries'
 import { Dictionary, Speller, type Engine } from './speller'
 
-// The server lets only this worker run WebAssembly. It knows the worker by the name of this
-// file, see serveApp in internal/server/server.go.
+// A worker has a policy of its own, and the server sends one that lets this worker run WebAssembly.
+// It knows the worker by the name of this file, see serveApp in internal/server/server.go.
 
 /**
  * One message has the dictionaries: the names of Folio's own, and the files of the others. The
