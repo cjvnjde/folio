@@ -100,6 +100,12 @@ func TestGrepAnswersAsRipgrepDoes(t *testing.T) {
 		{`"pattern":"strings","flags":"-l -g '*.{csv,pdf}'"`, `{"files":[{"path":"Films/script.pdf"},{"path":"data/list.CSV"}],"filesSearched":2}`},
 		{`"pattern":"strings","flags":"-l -g '!Films/**'"`, `{"files":[{"path":"data/list.CSV"}],"filesSearched":2}`},
 		{`"pattern":"strings","path":"Films","flags":"-l -t srt"`, `{"files":[{"path":"Films/Alien.srt"}],"filesSearched":1}`},
+		// A folder that is left out goes with all in it, also deeper down. The one that is searched stays.
+		{`"pattern":"strings","flags":"-l -g '!films'"`, `{"files":[{"path":"data/list.CSV"}],"filesSearched":2}`},
+		{`"pattern":"strings","flags":"-l -g '!Films/'"`, `{"files":[{"path":"data/list.CSV"}],"filesSearched":2}`},
+		{`"pattern":"strings","flags":"-l --exclude /Films"`, `{"files":[{"path":"data/list.CSV"}],"filesSearched":2}`},
+		{`"pattern":"strings","path":"Films","flags":"-l -g '!Films'"`, `{"files":[{"path":"Films/Alien.srt"},{"path":"Films/Notes.md"}],"filesSearched":2,"pdfsNotSearched":1}`},
+		{`"pattern":"strings","flags":"-l -g '!Alien*' -t srt -t markdown"`, `{"files":[{"path":"Films/Notes.md"}],"filesSearched":2}`},
 		// Lines around a match. Those that touch are one block.
 		{`"pattern":"pull","path":"Films/Alien.srt","flags":"-B1 -A 1"`, `[{"offset":43,"text":"2-00:00:01,000 --> 00:00:03,000\n3:I had to pull some strings\n4-to get you in here."}]`},
 		{`"pattern":"pull","path":"Films/Alien.srt","flags":"-i -C2"`, `"text":"1-1\n2-00:00:01,000 --> 00:00:03,000\n3:I had to pull some strings\n4-to get you in here.\n5-\n6-2\n7-00:00:04,000 --> 00:00:05,000\n8:He PULLED strings again."}]`},

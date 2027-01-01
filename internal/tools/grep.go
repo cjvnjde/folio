@@ -165,10 +165,16 @@ func flagsOf(text string) (f grepFlags, err error) {
 	if min(f.most, f.after, f.before) < 0 || max(f.after, f.before) > maxContext {
 		return f, problem("invalid_arguments", fmt.Sprintf("Use up to %d lines of context, and no numbers below 0.", maxContext))
 	}
-	f.globs = append(f.globs, *include...)
+	// The last one that fits counts, so the files that are asked for come before those to leave out.
+	wanted := *include
 	for _, kind := range *types {
-		f.globs = append(f.globs, "*."+kind)
+		ending, ok := fileTypes[kind]
+		if !ok {
+			ending = kind
+		}
+		wanted = append(wanted, "*."+ending)
 	}
+	f.globs = append(wanted, f.globs...)
 	for _, glob := range *exclude {
 		f.globs = append(f.globs, "!"+glob)
 	}
@@ -239,19 +245,41 @@ func (f grepFlags) compile(pattern string) (*regexp2.Regexp, error) {
 	return re, nil
 }
 
+// fileTypes are the types of ripgrep that are not called like the ending of their files.
+var fileTypes = map[string]string{
+	"markdown": "{md,markdown}", "html": "{html,htm}", "yaml": "{yaml,yml}", "text": "txt", "tex": "{tex,bib}",
+	"python": "py", "javascript": "js", "typescript": "ts",
+}
+
 // wants tells whether the globs let a file through, and whether one of them asks for it.
-// As in ripgrep, one without a slash is about the name alone, and the last one counts.
+// As in ripgrep, one without a slash is about the name alone, and the last one counts. One
+// that leaves out a folder leaves out all in it.
 func (f grepFlags) wants(folder, name string) (wanted, asked bool) {
 	name = strings.ToLower(links.Form(name))
 	below := strings.TrimPrefix(name, strings.ToLower(links.Form(folder))+"/")
 	wanted = !slices.ContainsFunc(f.globs, func(glob string) bool { return !strings.HasPrefix(glob, "!") })
 	for _, glob := range f.globs {
 		glob, without := strings.CutPrefix(glob, "!")
-		names := []string{path.Base(name)}
-		if strings.Contains(glob, "/") {
-			glob, names = strings.TrimPrefix(glob, "/"), []string{name, below}
+		if without {
+			glob = strings.TrimSuffix(glob, "/")
 		}
-		if slices.ContainsFunc(names, func(name string) bool { return doublestar.MatchUnvalidated(glob, name) }) {
+		alone := !strings.Contains(glob, "/")
+		glob = strings.TrimPrefix(glob, "/")
+		fits := func(at string) bool {
+			if alone {
+				at = path.Base(at)
+			}
+			return doublestar.MatchUnvalidated(glob, at)
+		}
+		found := fits(name) || fits(below)
+		if without {
+			whole, part := name, below
+			for range strings.Count(below, "/") {
+				whole, part = path.Dir(whole), path.Dir(part)
+				found = found || fits(whole) || fits(part)
+			}
+		}
+		if found {
 			wanted, asked = !without, !without
 		}
 	}
