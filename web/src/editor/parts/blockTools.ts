@@ -50,10 +50,12 @@ export function copyButton(subject: string, text: () => string, onError: (messag
   const label = 'Copy ' + subject
   let timer = 0
   const button = iconButton(label, 'copy', async () => {
-    if (!(await copyText(text(), onError))) return
+    if (!(await copyText(text(), onError)) || !button.isConnected) return
     relabel(button, 'Copied', 'check')
     window.clearTimeout(timer)
-    timer = window.setTimeout(() => relabel(button, label, 'copy'), 1500)
+    timer = window.setTimeout(() => {
+      if (button.isConnected) relabel(button, label, 'copy')
+    }, 1500)
   })
   return button
 }
