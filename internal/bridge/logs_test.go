@@ -12,6 +12,7 @@ import (
 type stubAILogs struct {
 	enabled bool
 	items   []ai.CallLogDetail
+	chats   []ai.AIChatDetail
 }
 
 func (s *stubAILogs) ListCallLogs(_ context.Context, f ai.CallLogFilter) (ai.CallLogList, error) {
@@ -40,6 +41,41 @@ func (s *stubAILogs) ReadCallLog(_ context.Context, id int64, part string, _, _ 
 		}
 	}
 	return ai.CallLogDetail{}, false, nil
+}
+
+func (s *stubAILogs) ListAIChats(_ context.Context, f ai.AIChatFilter) (ai.AIChatList, error) {
+	var out []ai.AIChatSummary
+	for _, c := range s.chats {
+		if f.DocumentID != "" && c.DocumentID != f.DocumentID {
+			continue
+		}
+		cost := c.Cost
+		out = append(out, ai.AIChatSummary{
+			ID:         c.ID,
+			Title:      c.Title,
+			DocumentID: c.DocumentID,
+			Path:       c.Path,
+			Turns:      len(c.Turns),
+			Cost:       &cost,
+		})
+	}
+	return ai.AIChatList{Chats: out}, nil
+}
+
+func (s *stubAILogs) ReadAIChat(_ context.Context, id string, _, _ int, includeTranscript bool) (ai.AIChatDetail, bool, error) {
+	for _, c := range s.chats {
+		if c.ID == id {
+			cp := c
+			if !includeTranscript {
+				cp.Turns = append([]ai.AIChatTurn(nil), c.Turns...)
+				for i := range cp.Turns {
+					cp.Turns[i].Transcript = nil
+				}
+			}
+			return cp, true, nil
+		}
+	}
+	return ai.AIChatDetail{}, false, nil
 }
 
 func TestLogsScopeRejectedWithFolder(t *testing.T) {
@@ -78,6 +114,25 @@ func TestMCPAILogTools(t *testing.T) {
 				ResponseBody:    `data: {"ok":true}`,
 			},
 		},
+		chats: []ai.AIChatDetail{
+			{
+				ID:         "conv-1",
+				Title:      "Watership Down",
+				DocumentID: "doc-1",
+				Path:       "Books/Watership Down.md",
+				TotalTurns: 1,
+				Cost:       ai.ChatCost{Cost: 0.42, Exact: true},
+				Turns: []ai.AIChatTurn{
+					{
+						Seq:        1,
+						RequestID:  "req-1",
+						Prompt:     "Define tharn",
+						Reply:      "Frozen with fear.",
+						Transcript: json.RawMessage(`[{"role":"user","content":"Define tharn"}]`),
+					},
+				},
+			},
+		},
 	}
 
 	grants, _ := json.Marshal([]grant{
@@ -92,8 +147,10 @@ func TestMCPAILogTools(t *testing.T) {
 	// 1. Grant without logs scope is denied.
 	noLogs := w.client(t, "read-only")
 	call(t, noLogs, "list_ai_logs", fields{}, "insufficient_scope")
+	call(t, noLogs, "list_ai_chats", fields{}, "insufficient_scope")
+	call(t, noLogs, "read_ai_chat", fields{"id": "conv-1"}, "insufficient_scope")
 
-	// 2. Grant with logs scope can list and read.
+	// 2. Grant with logs scope can list and read logs and chats.
 	withLogs := w.client(t, "dbg")
 	listed := call(t, withLogs, "list_ai_logs", fields{"kind": "chat"}, "")
 	if listed["enabled"] != true {
@@ -114,4 +171,31 @@ func TestMCPAILogTools(t *testing.T) {
 	}
 
 	call(t, withLogs, "read_ai_log", fields{"id": 999}, "not_found")
+
+	chatList := call(t, withLogs, "list_ai_chats", fields{}, "")
+	chatRows, _ := chatList["chats"].([]any)
+	if len(chatRows) != 1 {
+		t.Fatalf("expected 1 chat, got %v", chatList["chats"])
+	}
+
+	chatDetail := call(t, withLogs, "read_ai_chat", fields{"id": "conv-1"}, "")
+	chatObj, _ := chatDetail["chat"].(map[string]any)
+	turns, _ := chatObj["turns"].([]any)
+	if len(turns) != 1 {
+		t.Fatalf("expected 1 turn, got %v", chatObj["turns"])
+	}
+	firstTurn, _ := turns[0].(map[string]any)
+	if _, hasTranscript := firstTurn["transcript"]; hasTranscript {
+		t.Fatalf("expected transcript omitted by default, got %v", firstTurn["transcript"])
+	}
+
+	withTranscript := call(t, withLogs, "read_ai_chat", fields{"id": "conv-1", "includeTranscript": true}, "")
+	chatObj2, _ := withTranscript["chat"].(map[string]any)
+	turns2, _ := chatObj2["turns"].([]any)
+	firstTurn2, _ := turns2[0].(map[string]any)
+	if _, hasTranscript := firstTurn2["transcript"]; !hasTranscript {
+		t.Fatalf("expected transcript when includeTranscript=true, got %v", firstTurn2)
+	}
+
+	call(t, withLogs, "read_ai_chat", fields{"id": "missing"}, "not_found")
 }

@@ -124,30 +124,32 @@ These need a grant without a folder.
 | `clear_trash` | `read` and `purge` | Deletes the trash for good. Needs `confirm: true` and the `cursor` of `list_trash` as `expectedCursor` |
 | `git_status` | `git` | Says how the Git copy is doing, and what it leaves out |
 | `git_sync` | `git` | Syncs now. The first push needs `confirm: true`, after a call without it has shown what would go. So does the first one to another address or branch |
-| `list_ai_logs` | `logs` | Recent AI provider HTTP calls (when **Log AI calls** is on): `limit`, `beforeId`, `requestId`, `conversationId`, `kind`, `provider`, `model`, `status`, `errorsOnly`, `search` |
-| `read_ai_log` | `logs` | One logged AI call by `id` (redacted headers, bodies): `part` (`all`, `request`, `response`), `offset`, `limit` |
+| `list_ai_logs` | `logs` | Recent AI calls (when **Log AI calls** is on): `limit`, `beforeId`, `requestId`, `conversationId`, `kind`, `provider`, `model`, `status`, `errorsOnly`, `search` |
+| `read_ai_log` | `logs` | One logged AI call by `id`: `part` (`all`, `request`, `response`), `offset`, `limit` |
+| `list_ai_chats` | `logs` | Saved AI chats: `search`, `kind` (`own`, `folder`, `note`), `documentId`, `limit`, `offset` |
+| `read_ai_chat` | `logs` | One saved AI chat by `id`: turns, activity, cost, `offset`, `limit`, `includeTranscript` |
 
 ## Canvases
 
-Only the app can draw. `read_canvas` and `edit_canvas` therefore need **Folio open in a browser**, on any device. Without one, they return `no_browser`. An agent gets a picture of the result, so it can correct its work.
+Only the app can draw, so `read_canvas` and `edit_canvas` need **Folio open in a browser** (else `no_browser`). An agent gets a picture of the result.
 
 ## Sheets
 
-`read_asset` shows a [sheet](../write/sheets.md) as the file has it, together with what each formula gives. `sheet` chooses the tab, and `range` a part of it, such as `A1:F50`.
+`read_asset` returns a [sheet](../write/sheets.md) with calculated values (`sheet`, `range` e.g. `A1:F50`).
 
-`edit_sheet` takes only what changes, by the name of the tab: `cells`, `looks` for the formatting, `links`, `columns`, `rows`, `insert`, `delete` and more. `names` gives places a name for formulas. The guide `sheets` has the whole format. The server calculates, so no browser is needed, and the answer has the `results` of what changed, the `errors` of formulas that don't work, and in `replaced` what was in the cells before.
+`edit_sheet` sends changes by tab name: `cells`, `looks`, `links`, `columns`, `rows`, `insert`, `delete`, and `names` for formulas (see guide `sheets`). No browser is needed; the answer returns `results`, `errors`, and `replaced`.
 
 ## Large files
 
-`upload_asset` takes up to 4 MiB in one call. For more, send parts with the same key, the full `totalBytes` and the `sha256` of the whole file. Continue at the `nextOffset` that comes back.
+`upload_asset` accepts up to 4 MiB per call. For more, repeat with the same key, `totalBytes`, `sha256`, and `nextOffset`.
 
 ## Mentions
 
-Notes and files are MCP resources too, with addresses such as `folio://vault/Notes/My%20note.md`. In Claude Code, type `@` to mention one.
+Notes and files are MCP resources (`folio://vault/Notes/My%20note.md`). In Claude Code, type `@` to mention one.
 
 ## Commands
 
-Your [skills](../ai/skills.md) are MCP prompts too, which many clients show as commands. In Claude Code, type `/` and a part of the name. Any blanks are arguments. This needs `read`.
+[Skills](../ai/skills.md) are MCP prompts (`/` in Claude Code; needs `read`). Blanks become arguments.
 
 ## Errors
 

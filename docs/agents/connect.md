@@ -76,7 +76,7 @@ Each agent gets a **grant**: a list of what it may do.
 | `web` | Open web pages and search for papers through your server, and search the web if you [set up Brave, SearXNG, Tavily or Exa](../ai/set-up.md#add-web-search) |
 | `purge` | Empty the trash for good |
 | `git` | Start a [Git sync](../maintain/git.md) |
-| `logs` | Read full AI provider call logs captured when **Log AI calls** is enabled in Settings → AI |
+| `logs` | Read saved AI chats (with costs, activity and transcripts) and full AI provider call logs captured when **Log AI calls** is enabled in Settings → AI |
 
 One scope doesn't include another: an agent that should change notes usually needs `read` too.
 

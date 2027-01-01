@@ -36,7 +36,7 @@ import (
 // one AI can do, the other one should be able to do too.
 var (
 	onlyAssistant = []string{"control_app", "remember", "read_memory", "open_server", "save_file", "run_python", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced", "update_plan", "ask_owner", "pin_finding"}
-	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync", "list_ai_logs", "read_ai_log"}
+	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync", "list_ai_logs", "read_ai_log", "list_ai_chats", "read_ai_chat"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
 

@@ -53,7 +53,7 @@ These are all of them. A test in [cmd/workspace](../cmd/workspace/tools_test.go)
 | --- | --- | --- |
 | MCP | `upload_asset`, `import_asset` | They bring in files from the agent's machine. The assistant has none, and the owner uploads files in the chat. `import_asset` is part of the local client. |
 | MCP | `clear_trash`, `git_status`, `git_sync` | They are about the whole vault, can't be undone or leave the server. Each needs a grant of its own, and the owner has a button for them. |
-| MCP | `list_ai_logs`, `read_ai_log` | Debugging tools for inspecting full AI provider HTTP requests and responses captured when the owner enables `Log AI calls`. Needs the `logs` scope; the assistant doesn't inspect its own raw wire logs. |
+| MCP | `list_ai_logs`, `read_ai_log`, `list_ai_chats`, `read_ai_chat` | Debugging tools for inspecting full AI provider HTTP requests and responses (when `Log AI calls` is enabled) and saved AI chats with their costs, activity and transcripts. Needs the `logs` scope; the assistant doesn't inspect its own raw wire logs and has `search_chats` for earlier chats. |
 | MCP | The arguments `expectedRevision` and `idempotencyKey` of tools that change something | They protect a change that is saved at once against edits by others and lost answers. |
 | Assistant, not in scheduled tasks | `control_app` | Controls the owner's open browser UI (navigation, layout, preferences, Find, PDF export). External agents have no Folio UI to drive, and scheduled tasks run unattended. |
 | Assistant, in the chat | `remember` | The [memory](ai-protocol.md#instructions-and-memory) is about the owner and not in the vault. Other agents have a memory of their own, and must not read this one. |
