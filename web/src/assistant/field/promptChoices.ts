@@ -24,7 +24,7 @@ import { hiddenLast } from '../../vault/hidden'
 import { pageName } from '../../vault/fileTypes'
 import { basename, dirname } from '../../vault/paths'
 import { formatModelLabel } from '../../lib/modelName'
-import { folded } from '../../lib/text'
+import { folded, startOf } from '../../lib/text'
 import { standalone } from '../../vault/projects'
 import { skillAppliesTo, type SkillEntry, type SkillMeta } from '../../vault/skills'
 import { label, splitTitle } from '../../vault/titles'
@@ -166,7 +166,7 @@ export function serverChoices(
 /** What is selected now, to point at. */
 export function selectionChoice(part: Quoted, entries: Entry[], choose: () => void): Choice {
   const path = entries.find(({ id }) => id === part.file)?.path
-  const hint = (partWords(part) || (path && basename(path)))?.slice(0, 80)
+  const hint = startOf(partWords(part) || (path ? basename(path) : ''), 80) || undefined
   return { icon: ScanText, label: 'Selection', whole: true, hint, choose }
 }
 
@@ -192,7 +192,7 @@ export function partChoices(
       icon: part.image ? Image : Quote,
       label: name,
       whole: true,
-      hint: (words || file)?.slice(0, 80),
+      hint: startOf(words || file || '', 80) || undefined,
       choose: () => choose(part),
     }))
 }

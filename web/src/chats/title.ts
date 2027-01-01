@@ -1,4 +1,4 @@
-import { withoutEscapes } from '../lib/text'
+import { startOf, withoutEscapes } from '../lib/text'
 import { withChatNames } from './links'
 
 // The server cuts it there too (internal/ai/chats.go).
@@ -13,5 +13,5 @@ export function titleOf(message = '') {
   const start = withChatNames(message.trim())
   const text = (start.replace(labelsFirst, '') || start).replace(label, '@$1 $2')
   const line = withoutEscapes(text.split('\n', 1)[0]).replace(/\s+/g, ' ').trim()
-  return line.length > longestTitle ? line.slice(0, longestTitle - 1).trimEnd() + '…' : line
+  return line.length > longestTitle ? startOf(line, longestTitle - 1).trimEnd() + '…' : line
 }
