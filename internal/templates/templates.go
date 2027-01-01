@@ -60,6 +60,12 @@ func in(folder, name string) bool {
 	return len(name) > len(folder) && strings.EqualFold(name[:len(folder)+1], folder+"/")
 }
 
+// Followed tells whether an assistant follows what a file says like the words of the owner,
+// only because of its place: a project note, a skill with its files, or an automation.
+func Followed(name string) bool {
+	return IsProject(name) || HoldsSkills(name) || HoldsAutomations(name)
+}
+
 // The blanks and dates in these notes are their own text. They are filled in
 // where the note is used.
 func keepsBlanks(name string) bool { return Is(name) || IsSkill(name) || IsAutomation(name) }

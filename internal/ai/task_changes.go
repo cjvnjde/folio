@@ -25,7 +25,7 @@ func (t target) holds(name string) bool {
 		return name == t.path
 	}
 	// The next run would follow what it writes into a project note.
-	return name != t.path && tools.Inside(t.path, name) && !templates.IsProject(name)
+	return name != t.path && tools.Inside(t.path, name) && !templates.Followed(name)
 }
 
 // limited are the changes of a scheduled run. Like those of a message they are

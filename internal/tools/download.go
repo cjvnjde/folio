@@ -114,11 +114,15 @@ func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 	return out, nil
 }
 
-// foreign checks a new note whose text comes from outside. A project note and instructions
-// are the owner's own words for an assistant, and never those of a page or of an archive.
+// foreign checks a new note whose text comes from outside. What an assistant follows are the
+// owner's own words, and never those of a page or of an archive. For a skill that the owner
+// wants from there, the assistant has to read it and to write its own.
 func foreign(name, text string) error {
-	if templates.IsProject(name) {
+	switch {
+	case templates.IsProject(name):
 		return problem("invalid_destination", "A project note has the owner's own words. Save this under another name.")
+	case templates.Followed(name):
+		return problem("invalid_destination", "Skills and automations are followed like the owner's own words, so no text from outside is saved there as it is. If the owner asked for it, read all of it with open_url or read (see the guide, topic skills), and write it yourself with create_note.")
 	}
 	if words, ok := templates.Instructions(text); words != "" || !ok {
 		return problem("unsupported", "This text has the property instructions, which is for the owner's own words. Save it as a file that ends in .txt.")

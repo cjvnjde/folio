@@ -51,6 +51,8 @@ Every skill loaded or invoked appears as a step inside **Worked for …** with a
 
 Ask in chat: *"Turn how we just formatted these notes into a skill for my Work folder"* or *"Update my Meeting notes skill to put owners in bold."* The assistant creates or edits notes in `Skills/` only when you ask.
 
+To use a skill from the web, give it the link: *"Save this skill from GitHub."* The assistant reads it and writes a version for Folio. It never copies the text into `Skills/` as it is, because it would follow every word of it.
+
 ## In other AI apps
 
 [Connected agents](../agents/connect.md) can discover and load your skills with `use_skill`, and also see them as MCP slash commands (for example `/` in Claude Code).

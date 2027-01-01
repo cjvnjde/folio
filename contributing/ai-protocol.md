@@ -655,7 +655,7 @@ For any address of a YouTube video, `open_url`, `grep` and `download` work with 
 
 **Where it goes:** to the attachments of the note in `note`, of the open note, or of the chat's folder, and a page beside that note or into that folder. This also holds for a `path` that is only a name, such as `Alien.srt`, except for a page. A `path` with a folder is for a place that the owner wants. An agent has no open note, so for a file that a note shows, it gives `note`.
 
-Archives, programs and videos are refused. A file with the same content is used again, unless the model gave a `path`. The file is there at once, so the model can search it with `grep` in the same run. The journal has the result, so a run that goes on after a restart loads nothing twice. The `activity` of the answer has the ID of the file in `saved`, and the [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there. Chats and comments can download; scheduled tasks and helpers cannot.
+Archives, programs and videos are refused, and so are notes in `Skills/` and `Automations/` (see [security](security.md)): the assistant reads a skill from the web and writes its own version with `create_note`. The same holds for files out of a ZIP. A file with the same content is used again, unless the model gave a `path`. The file is there at once, so the model can search it with `grep` in the same run. The journal has the result, so a run that goes on after a restart loads nothing twice. The `activity` of the answer has the ID of the file in `saved`, and the [daily cleanup](sync.md#trash-and-daily-cleanup) keeps it as long as the chat is there. Chats and comments can download; scheduled tasks and helpers cannot.
 
 ### PDFs
 
