@@ -466,6 +466,32 @@ describe('while the server is away', () => {
   })
 })
 
+// Nobody tells a tab without an offline copy what another one saw in the meantime.
+it('finds what changed right before it began to listen to the connection of another tab', async () => {
+  vi.stubGlobal('navigator', { onLine: true, locks: navigator.locks })
+  vi.stubGlobal('EventSource', FakeEvents)
+  FakeEvents.opened = []
+  const server = new FakeServer(session('joining', false), { 'A.md': 'one' })
+  const first = open(server.session)
+  await status(first, 'Synced')
+  await vi.waitFor(() => expect(FakeEvents.opened).toHaveLength(1))
+  const [events] = FakeEvents.opened
+  let changed = false
+  const second = open(server.session)
+  server.intercept = (path) => {
+    // It has compared its notes by now, and doesn't listen yet.
+    if (path.startsWith('/api/state') && !changed) {
+      changed = true
+      server.write('A.md', 'two')
+      events.message()
+    }
+    return undefined
+  }
+  for (const client of [first, second])
+    await vi.waitFor(() => expect(client.snapshot().entries[0]?.revision).toBe(2), { timeout: 3000 })
+  expect(changed).toBe(true)
+})
+
 it('answers an agent that asks for a canvas while the page can draw one', async () => {
   vi.stubGlobal('EventSource', FakeEvents)
   FakeEvents.opened = []

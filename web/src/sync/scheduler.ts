@@ -127,10 +127,10 @@ export class Scheduler {
         // This happens with every click and needs no pass.
         return pass.stateChanged()
       case 'open':
-        // Nobody told this device while the connection was lost.
+        // Nobody told this page while the connection was lost, or before it listened to that of another tab.
         for (const what of ['tasks', 'chats'] as const) pass.heard(what)
         for (const what of ['sizes', 'folds', 'state'] as const) pass.looksChanged(what)
-        return
+        return this.attemptIn(120)
       case 'error':
         // Every attempt to connect ends here while the server is away. A planned
         // retry has to keep its growing delay.
