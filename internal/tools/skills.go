@@ -13,8 +13,11 @@ type skillArgs struct {
 	Name string `json:"name,omitempty" jsonschema:"Skill name or path; omit to list"`
 }
 
-// A skill note longer than this tells the model to read the rest via read.
+// A skill note longer than this is cut, with AboutCutSkill beside it.
 const skillBytes = 32 << 10
+
+// AboutCutSkill goes with the start of a skill that is too long to be sent at once.
+const AboutCutSkill = "A skill with more is only the start of its note. Call read with its path for the other lines before you follow it."
 
 var useSkill = Define(Tool{
 	Name:        "use_skill",
@@ -78,6 +81,7 @@ var useSkill = Define(Tool{
 	out := Fields{"name": found.Name, "title": found.Title, "path": found.Path, "text": text}
 	if more {
 		out["more"] = true
+		out["aboutMore"] = AboutCutSkill
 	}
 	if len(found.Files) > 0 {
 		out["files"] = found.Files

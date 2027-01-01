@@ -8,6 +8,7 @@ import (
 	"folio/internal/mcpclient"
 	"folio/internal/offset"
 	"folio/internal/templates"
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -169,6 +170,9 @@ func (w *work) preloadSkills(s *Service) {
 	if len(loaded) > 0 {
 		w.in.ActiveSkills = loaded
 		w.in.AboutActiveSkills = aboutActiveSkills
+		if slices.ContainsFunc(loaded, func(sk activeSkill) bool { return sk.More }) {
+			w.in.AboutActiveSkills += " " + tools.AboutCutSkill
+		}
 	}
 }
 

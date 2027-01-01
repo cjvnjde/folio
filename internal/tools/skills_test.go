@@ -17,6 +17,7 @@ func TestUseSkillListsAndLoads(t *testing.T) {
 		"Skills/Meeting notes.md":                       "---\ndescription: Turn rough notes into minutes\nfolder: Work\nservers: [Tracker]\n---\nMinutes for {{title}} on {{date}} from [plan](../Work/Plan.md).",
 		"Skills/Literature review/SKILL.md":             "---\ndescription: Systematic literature review\n---\nFollow the checklist in references/PRISMA.md.",
 		"Skills/Literature review/references/PRISMA.md": "PRISMA steps",
+		"Skills/Long.md":                                "---\nmanual: true\n---\n" + strings.Repeat("One more rule.\n", 3000),
 		"Skills/Private.md":                             "---\ndescription: Only on demand\nmanual: true\n---\nSecret workflow.",
 		"Work/Q1 Sync.md":                               "Raw notes",
 		"Work/Plan.md":                                  "Plan",
@@ -54,7 +55,7 @@ func TestUseSkillListsAndLoads(t *testing.T) {
 		t.Fatalf("folder = %v", listed["folder"])
 	}
 	skills, _ := listed["skills"].([]Fields)
-	if len(skills) != 3 {
+	if len(skills) != 4 {
 		t.Fatalf("skills = %+v", skills)
 	}
 
@@ -78,6 +79,18 @@ func TestUseSkillListsAndLoads(t *testing.T) {
 	}
 	if files, _ := lit["files"].([]string); !slices.Equal(files, []string{"Skills/Literature review/references/PRISMA.md"}) {
 		t.Errorf("files = %v", files)
+	}
+
+	// The start of a long one says where the other lines are.
+	if loaded["aboutMore"] != nil {
+		t.Errorf("a whole skill says %q", loaded["aboutMore"])
+	}
+	long, err := useSkill.Run(call, []byte(`{"name":"Long"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if about, _ := long["aboutMore"].(string); len(long["text"].(string)) > skillBytes || long["more"] != true || !strings.Contains(about, "Call read") {
+		t.Errorf("a long skill says %q", about)
 	}
 
 	if _, err := useSkill.Run(call, []byte(`{"name":"Missing"}`)); err == nil {

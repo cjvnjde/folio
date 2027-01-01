@@ -104,6 +104,7 @@ func TestSkillsCatalogIsScopedAndSentOnce(t *testing.T) {
 func TestSkillAutoLoadAndExplicitInvokeLogActivity(t *testing.T) {
 	round := 0
 	var gotActive []activeSkill
+	var about string
 	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
 		round++
 		switch round {
@@ -115,12 +116,13 @@ func TestSkillAutoLoadAndExplicitInvokeLogActivity(t *testing.T) {
 				t.Errorf("use_skill result missing body/files: %s", last.Content)
 			}
 			sendChunks(w, "done auto")
-		case 3:
+		case 3, 4:
 			var u struct {
-				ActiveSkills []activeSkill `json:"activeSkills"`
+				ActiveSkills      []activeSkill `json:"activeSkills"`
+				AboutActiveSkills string        `json:"aboutActiveSkills"`
 			}
 			_ = json.Unmarshal([]byte(in.Messages[len(in.Messages)-1].Content), &u)
-			gotActive = u.ActiveSkills
+			gotActive, about = u.ActiveSkills, u.AboutActiveSkills
 			sendChunks(w, "done manual")
 		}
 	})
@@ -128,6 +130,7 @@ func TestSkillAutoLoadAndExplicitInvokeLogActivity(t *testing.T) {
 		"Skills/Literature review/SKILL.md":             "---\ndescription: Systematic literature review\n---\nFollow PRISMA.",
 		"Skills/Literature review/references/PRISMA.md": "Checklist",
 		"Skills/Private.md":                             "---\ndescription: Manual workflow\nmanual: true\n---\nRun secret checklist.",
+		"Skills/Long.md":                                strings.Repeat("One more rule.\n", 2000),
 	})
 
 	// 1. Model calls use_skill on its own -> ActivityKindSkill logged in thinking block.
@@ -158,6 +161,17 @@ func TestSkillAutoLoadAndExplicitInvokeLogActivity(t *testing.T) {
 		return a.Kind == ActivityKindSkill && a.Text == "Used skill" && a.Note == "Private" && a.Path == "Skills/Private.md"
 	}) {
 		t.Errorf("missing invoked skill activity: %+v", e2.Activity)
+	}
+	if about != aboutActiveSkills {
+		t.Errorf("a whole skill says %q", about)
+	}
+
+	// 3. A long one is cut, and the model hears how to get the other lines.
+	q3 := snapshot("long-skill", "one two")
+	q3.Prompt, q3.Skills = "/Long check this", []string{"Long"}
+	runEvents(t, mux, q3)
+	if len(gotActive) != 1 || !gotActive[0].More || !strings.Contains(about, "Call read") {
+		t.Errorf("a long skill says %q", about)
 	}
 }
 
