@@ -389,7 +389,8 @@ func (s *Service) compact(ctx context.Context, w *work, query completionRequest,
 // and falls back to part-by-part summarization when the chat exceeds the model's window.
 func (s *Service) summarizeTurns(ctx context.Context, w *work, query completionRequest, turns []turn, limit int, inThreadPolicy, partsPolicy string) (string, error) {
 	summary, err := s.sumUp(ctx, w, query, turns, inThreadPolicy)
-	if err == errTooLong || err == errIncomplete || refused(err, http.StatusBadRequest) || refused(err, http.StatusRequestEntityTooLarge) ||
+	// The parts have no pictures and less of each result, so they can pass where the chat is blocked.
+	if err == errTooLong || err == errIncomplete || err == errBlocked || refused(err, http.StatusBadRequest) || refused(err, http.StatusRequestEntityTooLarge) ||
 		turnedDown(err) && len(w.seen()) > 0 { // The model can't see, and the parts have no pictures.
 		summary, err = s.sumUpParts(ctx, w, turns, limit, partsPolicy)
 	}

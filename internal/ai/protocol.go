@@ -489,8 +489,10 @@ func addBifrostChunkToAssembly(a *assembly, resp *schemas.BifrostChatResponse, s
 			a.finished = true
 		case "length", "max_tokens", "model_context_window_exceeded":
 			a.finished, a.cut = true, true
-		case "error", "safety", "recitation", "blocklist", "prohibited_content", "spii":
+		case "error":
 			return errProvider
+		case "content_filter", "refusal", "safety", "recitation", "blocklist", "prohibited_content", "spii":
+			return errBlocked
 		default:
 			return errIncomplete
 		}
@@ -568,6 +570,8 @@ func addNonStreamBifrost(a *assembly, resp *schemas.BifrostChatResponse) error {
 			a.finished = true
 		case "length", "max_tokens", "model_context_window_exceeded":
 			a.finished, a.cut = true, true
+		case "content_filter", "refusal", "safety", "recitation", "blocklist", "prohibited_content", "spii":
+			return errBlocked
 		default:
 			return errIncomplete
 		}

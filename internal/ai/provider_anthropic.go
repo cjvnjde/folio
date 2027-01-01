@@ -417,6 +417,8 @@ func (p *anthropicProvider) readStream(bctx *schemas.BifrostContext, r io.Reader
 					out.finished = true
 				case anthropic.AnthropicStopReasonMaxTokens, anthropic.AnthropicStopReasonModelContextWindowExceeded:
 					out.finished, out.cut = true, true
+				case anthropic.AnthropicStopReasonRefusal:
+					return completion{}, errBlocked
 				default:
 					return completion{}, errIncomplete
 				}

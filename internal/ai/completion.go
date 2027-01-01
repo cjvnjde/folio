@@ -473,6 +473,8 @@ func (a *assembly) add(data []byte) error {
 		a.finished, a.cut = true, true
 	case "error":
 		return errProvider
+	case "content_filter":
+		return errBlocked
 	default:
 		return errIncomplete
 	}

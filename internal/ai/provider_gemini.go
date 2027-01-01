@@ -458,7 +458,7 @@ func stripAllCallIDs(calls []*pendingCall) {
 func geminiFinishError(resp *gemini.GenerateContentResponse) error {
 	if len(resp.Candidates) == 0 {
 		if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != "" {
-			return errIncomplete
+			return errBlocked
 		}
 		return nil
 	}
@@ -468,6 +468,9 @@ func geminiFinishError(resp *gemini.GenerateContentResponse) error {
 	switch resp.Candidates[0].FinishReason {
 	case "", gemini.FinishReasonUnspecified, gemini.FinishReasonStop, gemini.FinishReasonMaxTokens:
 		return nil
+	case gemini.FinishReasonSafety, gemini.FinishReasonRecitation, gemini.FinishReasonBlocklist, gemini.FinishReasonProhibitedContent, gemini.FinishReasonSPII,
+		gemini.FinishReasonImageSafety, gemini.FinishReasonImageProhibitedContent, gemini.FinishReasonImageRecitation:
+		return errBlocked
 	default:
 		return errIncomplete
 	}
@@ -557,6 +560,9 @@ func (p *geminiProvider) generateImage(ctx context.Context, model, prompt string
 	var gResp gemini.GenerateContentResponse
 	if json.Unmarshal(raw, &gResp) != nil {
 		return picture{}, errImage
+	}
+	if geminiFinishError(&gResp) == errBlocked {
+		return picture{}, errBlocked
 	}
 	bResp, bErr := gResp.ToBifrostImageGenerationResponse()
 	if bErr != nil || bResp == nil || len(bResp.Data) == 0 {
@@ -660,6 +666,9 @@ func (p *geminiProvider) transcribe(ctx context.Context, model string, audio sou
 	var gResp gemini.GenerateContentResponse
 	if json.Unmarshal(raw, &gResp) != nil {
 		return "", errTranscript
+	}
+	if geminiFinishError(&gResp) == errBlocked {
+		return "", errBlocked // And not the words until there, or none, as if nobody spoke.
 	}
 	bResp := gResp.ToBifrostTranscriptionResponse()
 	if bResp == nil {

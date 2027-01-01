@@ -140,6 +140,8 @@ var (
 	errCut        = errors.New("The connection to the AI endpoint was lost during the answer. Try again.")
 	errTooLong    = errors.New("This is more than the model can read at once. Select a smaller passage, start a new chat or choose another model.")
 	errBudget     = errors.New("The AI response exceeded the output budget. Try a smaller scope.")
+	// The same words are blocked again, and each try costs money.
+	errBlocked = errors.New("The AI provider blocked this answer because of its rules. Try other words or another model.")
 )
 
 // The HTTP status of a refused request, without the provider's own message.

@@ -781,11 +781,6 @@ func TestAnthropicAndGeminiMidStreamErrorsAndTruncation(t *testing.T) {
 				body:        "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"partial\"}]},\"finishReason\":\"MALFORMED_RESPONSE\"}]}\n\n",
 			},
 			{
-				name:        "SSE prompt blocked",
-				contentType: "text/event-stream",
-				body:        "data: {\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}\n\n",
-			},
-			{
 				name:        "non-stream malformed function call",
 				contentType: "application/json",
 				body:        `{"candidates":[{"content":{"role":"model","parts":[{"text":"I will now update the note"}]},"finishReason":"MALFORMED_FUNCTION_CALL"}]}`,

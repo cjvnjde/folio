@@ -115,7 +115,8 @@ func (s *Service) firstLine(ctx context.Context, model, effort, text string) (st
 			stop()
 		}
 	})
-	if enough || err == errIncomplete {
+	// Nobody asked for these words, so there is nothing to say when they are blocked.
+	if enough || err == errIncomplete || err == errBlocked {
 		err = nil
 	}
 	return said.String(), err
