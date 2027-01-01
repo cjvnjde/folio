@@ -962,6 +962,26 @@ func (s *docxState) readTable(dec *xml.Decoder, depth int) (docxBlock, error) {
 type docxRow struct {
 	cells []string
 	looks []lookCell
+	gone  bool // somebody deleted it, as a change that Word tracks
+}
+
+// add puts a cell at the end of a row. One that is wider than a column takes the place of several.
+func (s *docxState) add(row *docxRow, text string, look lookCell) error {
+	if len(row.cells) >= maxDOCXTableCols {
+		return nil
+	}
+	for i := range min(look.span, maxDOCXTableCols-len(row.cells)) {
+		if i > 0 {
+			text = ""
+		}
+		row.cells = append(row.cells, text)
+		s.tableCells++
+	}
+	row.looks = append(row.looks, look)
+	if s.tableCells > maxDOCXTableCells {
+		return ErrTooLarge
+	}
+	return nil
 }
 
 // aroundRows are elements that Word puts around rows and cells of a table: those of a form,
@@ -988,7 +1008,7 @@ func (s *docxState) readTableRows(dec *xml.Decoder, depth int, rows *[]docxRow) 
 				if err := s.readTableRow(dec, depth+1, &row); err != nil {
 					return err
 				}
-				if len(row.cells) > 0 {
+				if len(row.cells) > 0 && !row.gone {
 					*rows = append(*rows, row)
 				}
 			case slices.Contains(aroundRows, v.Name.Local):
@@ -1023,16 +1043,26 @@ func (s *docxState) readTableRow(dec *xml.Decoder, depth int, row *docxRow) erro
 				if err != nil {
 					return err
 				}
-				if len(row.cells) < maxDOCXTableCols {
-					row.cells = append(row.cells, cellText)
-					s.tableCells++
-					for i := 1; i < look.span && len(row.cells) < maxDOCXTableCols; i++ {
-						row.cells = append(row.cells, "")
-						s.tableCells++
+				if err := s.add(row, cellText, look); err != nil {
+					return err
+				}
+			case v.Name.Local == "trPr":
+				before := 0
+				err := readProperties(dec, func(name, value string) {
+					switch name {
+					case "gridBefore":
+						before, _ = strconv.Atoi(value)
+					case "del":
+						row.gone = true
 					}
-					row.looks = append(row.looks, look)
-					if s.tableCells > maxDOCXTableCells {
-						return ErrTooLarge
+				})
+				if err != nil {
+					return err
+				}
+				// The row begins further right, below another column.
+				if before > 0 {
+					if err := s.add(row, "", lookCell{span: before}); err != nil {
+						return err
 					}
 				}
 			case slices.Contains(aroundRows, v.Name.Local):

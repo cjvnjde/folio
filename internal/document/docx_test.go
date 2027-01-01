@@ -153,3 +153,21 @@ func TestSymbolsOfWordAreLetters(t *testing.T) {
 		t.Errorf("got\n%q\nwant\n%q", got, want)
 	}
 }
+
+func TestARowOfWordStaysBelowItsColumns(t *testing.T) {
+	row := func(properties string, cells ...string) string {
+		text := `<w:tr><w:trPr>` + properties + `</w:trPr>`
+		for _, cell := range cells {
+			text += `<w:tc>` + wordParagraph(cell) + `</w:tc>`
+		}
+		return text + `</w:tr>`
+	}
+	body := `<w:tbl>` + row("", "A", "B", "C") + row(`<w:gridBefore w:val="1"/>`, "2", "3") + row(`<w:del w:id="1" w:author="A"/>`, "", "", "") + `</w:tbl>`
+	if got, want := wordText(t, nil, body), "| A | B | C |\n| --- | --- | --- |\n|  | 2 | 3 |"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	view, err := document.Look(t.Context(), document.FormatDOCX, docxOf(nil, body))
+	if want := `<table><tr><th>A</th><th>B</th><th>C</th></tr><tr><td></td><td>2</td><td>3</td></tr></table>`; err != nil || view.Parts[0].HTML != want {
+		t.Errorf("got %v, %v, want %s", view.Parts, err, want)
+	}
+}
