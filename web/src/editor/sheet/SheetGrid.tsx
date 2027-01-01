@@ -13,6 +13,7 @@ import { flushSync } from 'react-dom'
 import { init, IronCalc, type IronCalcHandle } from '@ironcalc/workbook'
 import program from '@ironcalc/wasm/wasm_bg.wasm?url'
 import '@ironcalc/workbook/style.css'
+import { forInputMethod } from '../../ui/inputMethod'
 import type { Book } from './book'
 import { startEngine } from './engine'
 import './sheetGrid.css'
@@ -44,7 +45,14 @@ export interface Grid {
   closeDialog: () => void
 }
 
-const typing = '.ic-editor-container:not(.ic-editor-container--hidden) textarea'
+const cellTyping =
+  '.ic-worksheet-editor-wrapper .ic-editor-container:not(.ic-editor-container--hidden) textarea'
+const anyTyping = '.ic-editor-container:not(.ic-editor-container--hidden) textarea'
+const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
+
+function press(target: Element, init: KeyboardEventInit) {
+  target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }))
+}
 
 export function SheetGrid({
   ref,
@@ -67,11 +75,16 @@ export function SheetGrid({
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const grid = useRef<IronCalcHandle>(null)
   const refresh = () => grid.current?.workbook?.refresh()
-  const field = () => root?.querySelector<HTMLTextAreaElement>(typing)
+  const field = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLTextAreaElement && root?.contains(active) && active.matches(anyTyping))
+      return active
+    return root?.querySelector<HTMLTextAreaElement>(cellTyping)
+  }
   useImperativeHandle(ref, () => ({
     refresh,
     focus: () => root?.querySelector<HTMLElement>('.ic-workbook-container')?.focus({ preventScroll: true }),
-    isEditing: () => !!field(),
+    isEditing: () => !!root?.querySelector(cellTyping),
     cell: () => root?.querySelector('.ic-worksheet-cell-outline') ?? null,
     selectAt(clientX, clientY) {
       const cells = root?.querySelector('.ic-worksheet-sheet-container')
@@ -80,8 +93,10 @@ export function SheetGrid({
     },
     closeDialog: () =>
       root?.querySelector<HTMLElement>('.ic-link-dialog .ic-modal-dialog-header button')?.click(),
-    finish: () =>
-      field()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    finish: () => {
+      const target = field()
+      if (target) press(target, { key: 'Enter' })
+    },
   }))
   // It reads the colors only when it draws.
   useLayoutEffect(refresh, [dark])
@@ -103,15 +118,55 @@ export function SheetGrid({
   }, [root])
   // The component takes every Escape. The first one after a copy ends the line around the cells.
   const copied = useRef(false)
-  function escape(event: ReactKeyboardEvent) {
-    const { target } = event
-    if (event.key !== 'Escape' || !(target instanceof Element)) return
-    const paints = root?.querySelector<HTMLElement>('.ic-worksheet-sheet-container')?.style.cursor
-    const ends = copied.current || (paints && paints !== 'auto')
-    copied.current = false
-    if (ends || !target.matches('.ic-workbook-container')) return
-    event.stopPropagation()
-    onEscape()
+  // Whether arrow keys move the caret inside the cell rather than picking formula references.
+  const editMode = useRef(false)
+  function keyDown(event: ReactKeyboardEvent) {
+    const { target, key, shiftKey, ctrlKey, metaKey, altKey } = event
+    if (forInputMethod(event) || !(target instanceof Element)) return
+    const bare = !shiftKey && !ctrlKey && !metaKey && !altKey
+    if (target.matches('.ic-workbook-container')) {
+      if (key === 'Escape') {
+        const paints = root?.querySelector<HTMLElement>('.ic-worksheet-sheet-container')?.style.cursor
+        const ends = copied.current || (paints && paints !== 'auto')
+        copied.current = false
+        if (ends) return
+        event.stopPropagation()
+        onEscape()
+      } else if (key === 'Enter' && !ctrlKey && !metaKey && !altKey) {
+        // As in Google Sheets, Enter opens the selected cell for editing.
+        editMode.current = true
+        event.preventDefault()
+        event.stopPropagation()
+        press(target, { key: 'F2' })
+      } else if (key === 'Backspace' && bare) {
+        // On Mac the Delete key sends Backspace; clear the whole selection rather than opening one cell.
+        event.preventDefault()
+        event.stopPropagation()
+        press(target, { key: 'Delete' })
+      } else if (key === 'F2' && bare) {
+        editMode.current = true
+      } else if (key.length === 1 && !ctrlKey && !metaKey && !altKey) {
+        editMode.current = false
+      }
+      return
+    }
+    if (!(target instanceof HTMLTextAreaElement) || !target.matches(anyTyping)) return
+    if (key === 'F2' && bare) {
+      editMode.current = !editMode.current
+      event.preventDefault()
+      event.stopPropagation()
+    } else if (key === 'Home' || key === 'End') {
+      editMode.current = true
+    } else if (key === 'Enter' && (metaKey || (ctrlKey && !shiftKey)) && !altKey) {
+      // A new line in the cell, matching Google Sheets alongside Alt+Enter.
+      event.preventDefault()
+      event.stopPropagation()
+      press(target, { key: 'Enter', altKey: true })
+    } else if (arrows.has(key)) {
+      if ((key === 'ArrowUp' || key === 'ArrowDown') && bare && document.querySelector('.ic-fh-list')) return
+      if (editMode.current || !target.value.startsWith('=') || altKey || ctrlKey || metaKey)
+        event.stopPropagation()
+    }
   }
   return (
     <div
@@ -122,7 +177,14 @@ export function SheetGrid({
       onCopy={() => (copied.current = true)}
       onCut={() => (copied.current = true)}
       onPaste={() => (copied.current = false)}
-      onKeyDownCapture={escape}
+      onDoubleClickCapture={(event) => {
+        if (event.target instanceof Element && event.target.closest('.ic-worksheet-sheet-container'))
+          editMode.current = true
+      }}
+      onPointerDownCapture={(event) => {
+        if (event.target instanceof Element && event.target.matches(anyTyping)) editMode.current = true
+      }}
+      onKeyDownCapture={keyDown}
       // Whatever it ended, such as typing into a cell, the sheet stays open.
       onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
     >
