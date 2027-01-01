@@ -8,6 +8,8 @@ import (
 	"folio/internal/offset"
 	"github.com/yuin/goldmark/v2/ast"
 	"github.com/yuin/goldmark/v2/text"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 // Heading is one line of a note's outline.
@@ -64,7 +66,8 @@ func HeadingSlugs() func(title string) string {
 func HeadingSlug(title string) string {
 	var out strings.Builder
 	space := false
-	for _, r := range strings.ToLower(title) {
+	// As in the browser, a sigma at the end of a word has a form of its own.
+	for _, r := range cases.Lower(language.Und).String(title) {
 		switch {
 		case unicode.IsSpace(r):
 			space = true
