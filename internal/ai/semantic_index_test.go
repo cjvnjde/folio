@@ -318,9 +318,18 @@ func TestTheIndexTriesAgainWhenAnErrorCanPass(t *testing.T) {
 			t.Fatalf("tries again only after %v", got)
 		}
 	}
+	// A change is no reason to ask sooner.
+	provider.take()
+	writeNoteAt(t, store, "second", "More words", time.Now().Add(-time.Hour))
+	if got := svc.passWhenDue(t.Context(), false, true); got <= indexRetry || len(provider.take()) != 0 {
+		t.Errorf("after a change: tries again after %v", got)
+	}
 	provider.answer(func([]string) int { return http.StatusUnauthorized })
 	if got := svc.runIndexPass(t.Context(), false, true); got != 0 {
 		t.Errorf("a wrong key: tries again after %v", got)
+	}
+	if svc.passWhenDue(t.Context(), false, true); len(provider.take()) == 0 {
+		t.Error("a change after another error starts no try")
 	}
 
 	// A new key wakes the indexer.

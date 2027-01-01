@@ -106,8 +106,9 @@ type searchIndexer struct {
 	activeModel       string
 	state             string // "idle" | "indexing" | "ready" | "paused" | "error"
 	batchMode         bool
-	paused            bool // until the owner goes on or picks a model, also after a restart
-	failures          int  // in a row, of those that can pass by themselves
+	paused            bool      // until the owner goes on or picks a model, also after a restart
+	failures          int       // in a row, of those that can pass by themselves
+	retryAt           time.Time // when the provider can be asked again after such an error
 	indexedFiles      int
 	totalFiles        int
 	lastError         string
@@ -178,16 +179,18 @@ func (idx *searchIndexer) fail(ctx context.Context, message string) {
 
 // retryIn is when to try again after this error, or 0 when that is up to the owner.
 func (idx *searchIndexer) retryIn(err error) time.Duration {
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
 	if !isTransient(err) {
+		idx.retryAt = time.Time{}
 		return 0
 	}
-	idx.mu.Lock()
 	wait := min(indexRetry<<min(idx.failures, 10), indexRetryMost)
 	idx.failures++
-	idx.mu.Unlock()
 	if se, ok := errors.AsType[statusError](err); ok {
 		wait = max(wait, se.wait)
 	}
+	idx.retryAt = time.Now().Add(wait)
 	return wait
 }
 
@@ -226,7 +229,7 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 		return
 	}
 	idx.paused = paused
-	idx.failures = 0
+	idx.failures, idx.retryAt = 0, time.Time{}
 	idx.alone, idx.empty = nil, nil
 	if idx.cancelRun != nil {
 		idx.cancelRun()
@@ -287,7 +290,7 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) error {
 		idx.cancelRun = nil
 	}
 	idx.paused = false
-	idx.failures = 0
+	idx.failures, idx.retryAt = 0, time.Time{}
 	if model == "" {
 		idx.mu.Unlock()
 		return nil

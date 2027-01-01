@@ -628,7 +628,7 @@ With a model for semantic search, the server embeds the text of all notes and in
 - **A text that the model refuses** is stored without a vector, so that it is not sent again, and the rest of its file is used.
 - **Which model answers.** A model answers the searches once its index was complete, which `ai_search_models` remembers. Until then, the one before goes on, also after a restart (`semantic_active`). **Re-index** empties `content_hash`, and the vectors stay in use until each file has its new ones.
 - **What it costs** is estimated before it begins, from the number of letters and the price of the model.
-- **Errors.** After one that can pass, the next try is a minute later, then after twice as long, up to 30 minutes. After any other, only the owner, another change or a changed connection starts the next one. A batch job that failed waits for the owner, because a new one is paid again.
+- **Errors.** After one that can pass, the next try is a minute later, then after twice as long, up to 30 minutes, whatever changes meanwhile (`passWhenDue`). After any other, only the owner, another change or a changed connection starts the next one. A batch job that failed waits for the owner, because a new one is paid again.
 - **Paused.** `semantic_paused` in `ai_search_settings` keeps it stopped after **Cancel** or **Clear**, also after a restart.
 
 ### Copies of web pages

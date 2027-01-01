@@ -24,7 +24,11 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 	var again <-chan time.Time // for what the last pass left for later
 	pass := func(rest bool) {
 		again = nil
-		if wait := s.runIndexPass(ctx, true, rest); wait > 0 {
+		next := s.runIndexPass
+		if rest {
+			next = s.passWhenDue
+		}
+		if wait := next(ctx, true, rest); wait > 0 {
 			again = time.After(wait)
 		}
 	}
@@ -69,6 +73,18 @@ func (s *Service) StartSearchIndexer(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// passWhenDue is a pass that nobody asked for, such as after a change. It waits until the provider can
+// answer again after an error, and says how long that is.
+func (s *Service) passWhenDue(ctx context.Context, pace, rest bool) time.Duration {
+	s.indexer.mu.Lock()
+	wait := time.Until(s.indexer.retryAt)
+	s.indexer.mu.Unlock()
+	if wait > 0 {
+		return wait
+	}
+	return s.runIndexPass(ctx, pace, rest)
 }
 
 // IndexSearchNow runs one synchronous indexing pass for the configured semantic model.
@@ -223,7 +239,7 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 			idx.batchMode = job != nil
 			idx.totalFiles = len(files)
 			idx.lastError = ""
-			idx.failures = 0
+			idx.failures, idx.retryAt = 0, time.Time{}
 			if job != nil {
 				idx.state = "indexing"
 				idx.indexedFiles = plan.done + len(docs)
