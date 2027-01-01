@@ -938,6 +938,29 @@ func TestATaskThatIsTurnedOffBeforeItsChangeArrivesStaysOff(t *testing.T) {
 	}
 }
 
+func TestATaskInTheTrashStopsItsRun(t *testing.T) {
+	entered, goOn := make(chan struct{}), make(chan struct{})
+	s, store, mux, _ := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		close(entered)
+		<-goOn
+		sendTool(w, "1", "create_note", `{"path":"Today.md","text":"- [ ] Call Ana\n","finalReply":"Listed one task."}`)
+	})
+	turnOn(t, mux)
+	call(t, mux, "POST", "/api/ai/tasks/"+taskID+"/run", nil, 200)
+	<-entered
+	if err := trash(store, taskID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.runDue(); err != nil {
+		t.Fatal(err)
+	}
+	close(goOn)
+	finished(t, s)
+	if got := textOf(t, store, "Today.md"); got != "missing" {
+		t.Errorf("wrote %q", got)
+	}
+}
+
 func TestATaskInTheTrashIsTurnedOff(t *testing.T) {
 	s, store, mux, now := taskFixture(t, taskText, answers("Done."))
 	turnOn(t, mux)

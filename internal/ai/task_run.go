@@ -139,6 +139,9 @@ func (s *Service) runDue() (err error) {
 			if _, err := s.db.Exec(`DELETE FROM ai_tasks WHERE note=?`, id); err != nil {
 				return err
 			}
+			if stop := s.tasks.running[id]; stop != nil {
+				stop() // Nobody agrees to what it would write.
+			}
 			continue
 		}
 		// Whether it runs is not in the table: a run whose end could not be saved
