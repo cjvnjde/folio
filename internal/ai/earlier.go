@@ -73,7 +73,7 @@ func (w *work) transcript() ([]message, error) {
 	in.Memory, in.Forgotten = nil, nil
 	in.Theme, in.Before, in.After, in.Whole, in.Canvases, in.Servers, in.Omissions = "", "", "", nil, nil, nil, nil
 	if !in.Selection || in.Editable != nil && in.Editable.Text == nil {
-		in.Editable = nil
+		in.Editable, in.AboutAnchors = nil, ""
 	}
 	text, err := json.Marshal(in)
 	if err != nil {
