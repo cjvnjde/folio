@@ -113,13 +113,26 @@
   height: 13px;
 }
 .topbar .chat-tools .segments {
+  padding: 0;
+  background: none;
   border-radius: var(--corner-full);
 }
 .topbar .chat-tools .segments > button {
-  width: 28px;
-  min-height: calc(var(--tool-size) - 6px);
+  width: var(--tool-size);
+  min-height: var(--tool-size);
   padding: 0;
   border-radius: var(--corner-full);
+}
+.topbar .chat-tools .segments > button:is([aria-pressed='true'], [aria-selected='true'])::before {
+  background: var(--hover);
+  box-shadow: none;
+}
+[data-theme='dark']
+  .topbar
+  .chat-tools
+  .segments
+  > button:is([aria-pressed='true'], [aria-selected='true'])::before {
+  background: color-mix(in srgb, var(--fg) 16%, transparent);
 }
 @container bar (max-width: 780px) {
   .topbar .chat-tools .ai-provider {
