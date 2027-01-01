@@ -627,17 +627,30 @@ func (s *grepper) blocks(text searched, hits []hit, add func(hit, string) bool) 
 	if text.starts == nil {
 		before, after = 0, 0 // The lines around one are whole pages.
 	}
+	size := func(line int, matches []Span) int { return len(clipped(text.lines[line], matches)) + len("10000:\n") }
 	next := 0 // the first line that no block has
 	for i := 0; i < len(hits); {
 		first := i
 		from, to := max(next, hits[i].line-before), min(len(text.lines)-1, hits[i].line+after)
+		room := grepBytes/4 - size(hits[i].line, hits[i].matches)
+		for line := from; line <= to; line++ {
+			room -= size(line, nil)
+		}
 		for i++; i < len(hits); i++ {
 			// Without context, each line has a place of its own.
 			touches := hits[i].goesOn || before+after > 0 && hits[i].line-before <= to+1
-			if !touches || !hits[i].goesOn && (to-from)*32 > s.room {
+			if !touches {
 				break
 			}
-			to = min(len(text.lines)-1, max(to, hits[i].line+after))
+			end := min(len(text.lines)-1, max(to, hits[i].line+after))
+			room -= size(hits[i].line, hits[i].matches)
+			for line := to + 1; line <= end; line++ {
+				room -= size(line, nil)
+			}
+			if room < 0 && !hits[i].goesOn {
+				break // A block that is too long loses lines, and no match may be among them.
+			}
+			to = end
 		}
 		if i < len(hits) {
 			to = min(to, hits[i].line-1)

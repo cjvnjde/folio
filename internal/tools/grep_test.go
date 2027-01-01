@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +171,60 @@ func TestGrepInParts(t *testing.T) {
 	c.Limits.Text = 3
 	if got := grepped(t, c, `{"pattern":"line [1-9]$"}`); strings.Count(got, `"text"`) != 1 {
 		t.Error(got)
+	}
+}
+
+// Lines that touch are one block, but never so long that it has to leave out matches. What is a
+// block may not depend on the part either, or the next part would skip some.
+func TestGrepGivesAllMatchesWithTheirLines(t *testing.T) {
+	long, filler := strings.Repeat("words ", 15), strings.Repeat("needle and "+strings.Repeat("hay ", 30), 12)
+	for name, lines := range map[string][]string{
+		"one on each line":    slices.Repeat([]string{"needle " + long}, 300),
+		"one on a third":      slices.Repeat([]string{"needle " + long, long, long}, 200),
+		"many on a long line": slices.Repeat([]string{filler}, 40),
+		"dense, then short":   slices.Concat(slices.Repeat([]string{"needle " + long}, 79), []string{"", "", ""}, slices.Repeat([]string{"needle"}, 900), []string{"", "", ""}, slices.Repeat([]string{"needle", "", "", ""}, 5)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := &Call{Files: library{texts: map[string]string{"A.md": strings.Join(lines, "\n")}}}
+			var want, got []int
+			for i, line := range lines {
+				if strings.Contains(line, "needle") {
+					want = append(want, i+1)
+				}
+			}
+			for at, calls := 0, 0; calls < 20; calls++ {
+				var out struct {
+					Files []struct {
+						Matches []struct {
+							Text string `json:"text"`
+						} `json:"matches"`
+					} `json:"files"`
+					Next int `json:"nextOffset"`
+				}
+				if err := json.Unmarshal([]byte(grepped(t, c, fmt.Sprintf(`{"pattern":"needle","flags":"-C 1","offset":%d}`, at))), &out); err != nil {
+					t.Fatal(err)
+				}
+				for _, file := range out.Files {
+					for _, m := range file.Matches {
+						for line := range strings.Lines(m.Text) {
+							if number, _, ok := strings.Cut(line, ":"); ok {
+								n, err := strconv.Atoi(number)
+								if err != nil {
+									t.Fatal(line)
+								}
+								got = append(got, n)
+							}
+						}
+					}
+				}
+				if at = out.Next; at == 0 {
+					break
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%d of %d matches", len(got), len(want))
+			}
+		})
 	}
 }
 
