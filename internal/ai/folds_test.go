@@ -79,7 +79,7 @@ func TestCollapsingWithoutABrowser(t *testing.T) {
 	if final.Error != "" {
 		t.Fatal(final.Error)
 	}
-	eventually(t, "nothing was saved", func() bool { return outcomes(t, s, "alone") != outcomePending })
+	eventually(t, "nothing was saved", func() bool { return outcomes(t, s, "alone") != OutcomePending })
 	if got := outcomes(t, s, "alone"); got != OutcomeApplied {
 		t.Fatal(got)
 	}

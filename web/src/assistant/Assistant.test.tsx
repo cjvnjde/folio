@@ -2,7 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import { act, createRef, useState } from 'react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { getChat, type Document, type Thread } from '../api'
+import { claimChanges, getChat, returnChanges, type Document, type Thread } from '../api'
 import type { SourceRange } from '../markdown/passages'
 import { render } from '../ui/testingDom'
 import { microphone } from '../voice/testing'
@@ -23,6 +23,8 @@ vi.mock('../api', async (original) => ({
   getEdits: vi.fn(async () => ({})),
   getCommentActivity: vi.fn(async () => ({})),
   getRuns: vi.fn(async () => []),
+  claimChanges: vi.fn(async () => ({ taken: true })),
+  returnChanges: vi.fn(async () => ({ outcome: 'applied' })),
 }))
 beforeEach(() => {
   vi.useFakeTimers()
@@ -462,6 +464,20 @@ it('opens the panel for a question of the assistant, but not over what is open t
   expect(showChat).not.toHaveBeenCalled()
   await show(null, undefined, { ...place, chatCovered: false })
   expect(showChat).toHaveBeenCalledOnce()
+})
+
+it('gives the changes of an answer back when the page is closed before it made them', async () => {
+  const { host, vault } = await assistant()
+  const edits = [{ from: 0, to: 5, expected: 'hello', replacement: 'Hello' }]
+  const actions = [{ kind: 'create_note' as const, path: 'New.md', text: '' }]
+  vi.mocked(run).mockResolvedValue({ done: true, reply: 'Done.', edits, actions })
+  vault.sync.mockReturnValue(new Promise(() => {}))
+  await send(host)
+  await vi.waitFor(() => expect(claimChanges).toHaveBeenCalled())
+  await act(async () => window.dispatchEvent(new Event('pagehide')))
+  const [id, { by }] = vi.mocked(claimChanges).mock.lastCall!
+  expect(vi.mocked(returnChanges).mock.calls[0]).toEqual([id, by, undefined])
+  expect(vault.create).not.toHaveBeenCalled()
 })
 
 it('clears stale chat errors on the open note when AI settings are updated', async () => {

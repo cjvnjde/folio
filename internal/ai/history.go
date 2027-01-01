@@ -51,9 +51,6 @@ CREATE TABLE IF NOT EXISTS ai_turns (
 CREATE INDEX IF NOT EXISTS ai_conversations ON ai_turns(document_id,conversation_id,seq);
 `
 
-// The browser has not said yet what it did with the proposed changes.
-const outcomePending Outcome = "pending"
-
 // openHistory creates the tables, or upgrades those of an earlier version.
 func openHistory(db *sql.DB) error {
 	if _, err := db.Exec(historySchema); err != nil {
@@ -157,7 +154,7 @@ func (s *Service) report(ctx context.Context, id string, outcome Outcome) (int64
 		text string
 		args []any
 	}{
-		{`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN (?,?)`, []any{outcome, id, outcomePending, outcome}},
+		{`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome IN (?,?)`, []any{outcome, id, OutcomePending, outcome}},
 		{`DELETE FROM ai_unsaved WHERE request_id=? AND taken NOT IN ('',?)`, []any{id, byServer}},
 	} {
 		res, err := tx.ExecContext(ctx, query.text, query.args...)
@@ -201,7 +198,7 @@ func (s *Service) record(w *work, started time.Time, final RunEvent) error {
 	}
 	var outcome Outcome
 	if len(final.Edits)+len(final.Actions) > 0 {
-		outcome = outcomePending
+		outcome = OutcomePending
 	}
 	if q.ThreadID != "" {
 		// A new size or a drawing leaves nothing to compare, and neither does a picture.

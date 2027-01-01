@@ -720,6 +720,15 @@ export interface ChangesClaim {
    * Watching only waits until another browser or the server has saved them.
    */
   watching?: boolean
+  /**
+   * Back gives the changes that By took to the server, because the page that wanted to make
+   * them was closed. Everything that it stored has to be on the server by then.
+   */
+  back?: boolean
+  /**
+   * Begun comes with Back when that page can have made some of them.
+   */
+  begun?: boolean
 }
 /**
  * ChangesSaved is the answer to a ChangesClaim.
@@ -1232,10 +1241,15 @@ export interface VaultAction {
 export const OutcomeApplied = 'applied'
 export const OutcomeSkipped = 'skipped'
 export const OutcomePartial = 'partial'
-export type Outcome = typeof OutcomeApplied | typeof OutcomeSkipped | typeof OutcomePartial
+/**
+ * OutcomePending means that nobody has said yet what became of them.
+ */
+export const OutcomePending = 'pending'
+export type Outcome =
+  typeof OutcomeApplied | typeof OutcomeSkipped | typeof OutcomePartial | typeof OutcomePending
 /**
  * EditOutcome is the body and the answer of PUT /api/ai/runs/{id}/outcome:
- * what the browser did with the proposed changes of a run.
+ * what the browser did with the proposed changes of a run. It is never pending.
  */
 export interface EditOutcome {
   outcome: Outcome

@@ -84,6 +84,14 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
     book.chat = key
   })
   useLayoutEffect(() => book.connect(), [book])
+  useEffect(() => {
+    window.addEventListener('pagehide', book.debts.close)
+    return () => window.removeEventListener('pagehide', book.debts.close)
+  }, [book])
+  const connected = vault.checked && vault.online && !vault.expired
+  useEffect(() => {
+    if (connected) void book.debts.settle().catch(() => {})
+  }, [book, connected])
   const restore = useEffectEvent(() => {
     if (!focusOnRestore.current) return
     focusOnRestore.current = false

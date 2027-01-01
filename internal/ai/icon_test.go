@@ -92,7 +92,7 @@ func TestIconsAreSavedWithoutABrowser(t *testing.T) {
 	if _, final := runEvents(t, mux, iconRequest("icons")); final.Error != "" {
 		t.Fatal(final.Error)
 	}
-	eventually(t, "nothing was saved", func() bool { return outcomes(t, s, "icons") != outcomePending })
+	eventually(t, "nothing was saved", func() bool { return outcomes(t, s, "icons") != OutcomePending })
 	if got := outcomes(t, s, "icons"); got != OutcomeApplied {
 		t.Fatal(got)
 	}

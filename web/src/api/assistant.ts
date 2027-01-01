@@ -174,6 +174,15 @@ export function claimChanges(id: string, claim: wire.ChangesClaim, signal?: Abor
   return json<wire.ChangesSaved>(`${run(id)}/changes`, sending('POST', claim, signal))
 }
 
+/**
+ * Gives changes that this browser took back to the server, which saves those that are missing. It
+ * also works in the last moment of a page.
+ */
+export function returnChanges(id: string, by: string, begun?: boolean) {
+  const claim: wire.ChangesClaim = { by, back: true, begun }
+  return json<wire.ChangesSaved>(`${run(id)}/changes`, { ...sending('POST', claim), keepalive: true })
+}
+
 // Answers what a run asked about a canvas.
 export function answerCanvas(id: string, call: string, result: CanvasResult, signal?: AbortSignal) {
   return json<void>(`${run(id)}/canvas/${encodeURIComponent(call)}`, sending('PUT', result, signal))

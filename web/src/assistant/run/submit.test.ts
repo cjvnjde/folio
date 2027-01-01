@@ -211,6 +211,22 @@ describe('the changes of an answer', () => {
     expect(book.get(doc.id).missed[conversationId!]).toBeUndefined()
   })
 
+  it('are told to the server also when the comment of the answer is gone', async () => {
+    const { book, doc, editor, vault } = workspace()
+    await book.open(doc.id)
+    editor.apply.mockImplementation(() => {
+      vault.doc = { ...vault.doc, threads: [] }
+      return true
+    })
+    vi.mocked(run).mockResolvedValue(capitalize)
+    const id = book.newThread(doc, { from: 0, to: 5, quote: 'hello' })
+    book.input(doc.id, id, 'Capitalize it')
+    await book.comment(doc.id, { thread: book.get(doc.id).drafts.comments[0] })
+    await vi.waitFor(() => expect(reportOutcome).toHaveBeenCalled())
+    expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('applied')
+    expect(book.get(doc.id).errors[id]).toBe('The original thread is unavailable.')
+  })
+
   it('cannot be compared when only a size changed', async () => {
     const { book, doc, editor } = workspace()
     await book.open(doc.id)

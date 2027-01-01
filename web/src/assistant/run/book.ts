@@ -54,6 +54,7 @@ import type { AskedOwner } from '../answer/Question'
 import { readPrivate, writePrivate, type PagePrivates } from '../state/pageStorage'
 import { waits } from '../state/steps'
 import { adopt } from './adopt'
+import { Debts } from './debts'
 import { pendingRun } from './pending'
 import { submit, type Comment, type Prompt } from './submit'
 import { dropPrivate, notePrivates, type NotePrivate } from '../../sync/storage'
@@ -97,6 +98,8 @@ export class Book {
   private mounted = true
   private history?: AbortController
   private readonly handover = new Handover(this)
+  /** What this browser still has to tell the server about the changes of answers. */
+  readonly debts = new Debts(this)
   constructor(public props: AssistantProps) {}
 
   subscribe = (fn: () => void) => {

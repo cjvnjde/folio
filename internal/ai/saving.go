@@ -31,13 +31,27 @@ import (
 //
 // Only a new picture is saved while the run still works: pictures.go.
 //
-// Until then they are in a table, so nothing is lost when the server stops.
+// Until then they are in a table, so nothing is lost when the server stops. Those that a browser
+// has taken stay there as well, until it says what became of them: its page can be closed before it
+// has made them. The next one gives them back.
 const unsavedSchema = `
 CREATE TABLE IF NOT EXISTS ai_unsaved (
  request_id TEXT PRIMARY KEY,
  changes TEXT NOT NULL,
- taken TEXT NOT NULL DEFAULT ''
+ taken TEXT NOT NULL DEFAULT '',
+ taken_at INTEGER NOT NULL DEFAULT 0
 );`
+
+// openUnsaved upgrades the table of an earlier version. With a time in taken_at, a browser can have
+// made some of the changes.
+func openUnsaved(db *sql.DB) error {
+	_, err := ensureColumn(db, "ai_unsaved", "taken_at", `INTEGER NOT NULL DEFAULT 0`)
+	return err
+}
+
+// A browser that comes back later than this finds its changes gone. The owner has long gone on
+// without them.
+const keptTaken = 7 * 24 * time.Hour
 
 // byServer stands in place of the name of a browser once the server has begun to save the
 // changes. It can stop halfway, and then only the server knows which are made.
@@ -231,12 +245,12 @@ func (s *Service) close(r *run) {
 
 // saveLeft saves what was left when the server stopped.
 func (s *Service) saveLeft() error {
-	// A browser took these and never said what became of them. It can have saved
-	// them, so they must not be saved twice.
-	if _, err := s.db.Exec(`DELETE FROM ai_unsaved WHERE taken NOT IN ('',?)`, byServer); err != nil {
+	// A browser took the others and has not said what became of them. It can have saved
+	// them, so only that browser can give them back.
+	if _, err := s.db.Exec(`DELETE FROM ai_unsaved WHERE taken NOT IN ('',?) AND taken_at<?`, byServer, time.Now().Add(-keptTaken).UnixMilli()); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(`SELECT request_id FROM ai_unsaved`)
+	rows, err := s.db.Query(`SELECT request_id FROM ai_unsaved WHERE taken IN ('',?)`, byServer)
 	if err != nil {
 		return err
 	}
@@ -292,6 +306,11 @@ func (s *Service) claim(w http.ResponseWriter, req *http.Request) {
 	var saved ChangesSaved
 	var err error
 	switch {
+	case q.Back:
+		if err = s.giveBack(req.Context(), id, q.By, q.Begun); err == nil {
+			saved, err = s.saveChanges(id)
+			defer s.talked.Ring() // The chat says now what became of them.
+		}
 	case q.By != "":
 		saved, err = s.take(req.Context(), id, q.By)
 	case q.Watching:
@@ -313,7 +332,7 @@ func (s *Service) claim(w http.ResponseWriter, req *http.Request) {
 func (s *Service) take(ctx context.Context, id, by string) (ChangesSaved, error) {
 	s.keeping.Lock()
 	defer s.keeping.Unlock()
-	res, err := s.db.ExecContext(ctx, `UPDATE ai_unsaved SET taken=?1 WHERE request_id=?2 AND taken IN ('',?1)`, by, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE ai_unsaved SET taken=?1, taken_at=?3 WHERE request_id=?2 AND taken IN ('',?1)`, by, id, time.Now().UnixMilli())
 	if err != nil {
 		return ChangesSaved{}, err
 	}
@@ -321,6 +340,15 @@ func (s *Service) take(ctx context.Context, id, by string) (ChangesSaved, error)
 		return ChangesSaved{Taken: n == 1}, err
 	}
 	return s.savedOf(id)
+}
+
+// giveBack takes the changes of a run back from a browser, so that they can be saved here. They
+// stay with any other one.
+func (s *Service) giveBack(ctx context.Context, id, by string, begun bool) error {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	_, err := s.db.ExecContext(ctx, `UPDATE ai_unsaved SET taken='', taken_at=iif(?,taken_at,0) WHERE request_id=? AND taken=?`, begun, id, by)
+	return err
 }
 
 // drop gives up the changes of a run that nobody has taken or saved yet.
@@ -339,7 +367,7 @@ func (s *Service) drop(ctx context.Context, id string) error {
 	if taken == byServer {
 		outcome = OutcomePartial
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, outcome, id, outcomePending)
+	_, err = s.db.ExecContext(ctx, `UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, outcome, id, OutcomePending)
 	return err
 }
 
@@ -368,7 +396,8 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 	s.keeping.Lock()
 	defer s.keeping.Unlock()
 	var data, taken string
-	err = s.db.QueryRow(`SELECT changes,taken FROM ai_unsaved WHERE request_id=?`, id).Scan(&data, &taken)
+	var takenAt int64
+	err = s.db.QueryRow(`SELECT changes,taken,taken_at FROM ai_unsaved WHERE request_id=?`, id).Scan(&data, &taken, &takenAt)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && taken != "" && taken != byServer {
 		return s.savedOf(id)
 	}
@@ -383,7 +412,7 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 		return saved, err
 	}
 	var failure error
-	saved.Outcome, failure = s.makeChanges(id, u)
+	saved.Outcome, failure = s.makeChanges(id, u, takenAt > 0)
 	if failure != nil {
 		saved.Error = failure.Error()
 	}
@@ -400,7 +429,7 @@ func (s *Service) saveChanges(id string) (saved ChangesSaved, err error) {
 		return saved, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec(`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, saved.Outcome, id, outcomePending); err != nil {
+	if _, err = tx.Exec(`UPDATE ai_turns SET outcome=? WHERE request_id=? AND outcome=?`, saved.Outcome, id, OutcomePending); err != nil {
 		return saved, err
 	}
 	if _, err = tx.Exec(`DELETE FROM ai_unsaved WHERE request_id=?`, id); err != nil {
@@ -419,8 +448,9 @@ func (e errUnwritable) Error() string {
 
 // makeChanges checks all changes against what the run saw, and then makes them
 // one after the other. Each is one operation with a name of its own, so doing it
-// all again after a crash changes nothing twice.
-func (s *Service) makeChanges(id string, u unsaved) (Outcome, error) {
+// all again after a crash changes nothing twice. A browser that has begun gave its
+// operations other names, so what it made shows only in the vault.
+func (s *Service) makeChanges(id string, u unsaved, begun bool) (Outcome, error) {
 	applied, failure := 0, error(nil)
 	switch {
 	case u.Sizes:
@@ -432,23 +462,29 @@ func (s *Service) makeChanges(id string, u unsaved) (Outcome, error) {
 	if n := len(list); n > 0 && list[n-1].Kind == changeKindReply {
 		list, reply = list[:n-1], &list[n-1]
 	}
+	// Everything before the last one that is there was made before it.
 	for i, c := range list {
-		if s.isSaved(id, i) {
-			applied++
-		} else if err := s.check(c); err != nil && applied == 0 {
-			list, failure = nil, err
-			break
+		if s.isSaved(id, i) || begun && s.isThere(c) {
+			applied = i + 1
 		}
 	}
-	for i, c := range list {
-		if err := s.saveChange(id, i, c); err != nil {
+	if applied == 0 {
+		for _, c := range list {
+			if err := s.check(c); err != nil {
+				list, failure = nil, err
+				break
+			}
+		}
+	}
+	for i := applied; i < len(list); i++ {
+		if err := s.saveChange(id, i, list[i]); err != nil {
 			if _, ok := errors.AsType[errUnwritable](err); ok {
-				return outcomePending, err
+				return OutcomePending, err
 			}
 			failure = err
 			break
 		}
-		applied = max(applied, i+1)
+		applied = i + 1
 	}
 	outcome := OutcomeApplied
 	switch {
@@ -516,6 +552,38 @@ func operationOf(run string, number int) (id, request string) {
 func (s *Service) isSaved(run string, number int) bool {
 	_, err := s.vault.Replay(operationOf(run, number))
 	return err == nil
+}
+
+// isThere tells whether the vault looks as if a change was made already. All others leave no trace
+// when they are made again: edits merge with the same ones, and a message, a shape of a canvas or a
+// section has an ID or a name.
+func (s *Service) isThere(c change) bool {
+	var now vault.Entry
+	known := false
+	if c.Seen != nil {
+		now, known = s.docs.Lookup(c.Seen.ID)
+	}
+	switch c.Kind {
+	case ChangeKindCreateNote, ChangeKindCopy, ChangeKindCreateCanvas:
+		_, taken := s.at(c.Path) // It was free for the run.
+		return taken
+	case ChangeKindMove:
+		e, taken := s.at(c.Op.Path)
+		return taken && (c.Seen == nil || e.ID == c.Seen.ID)
+	case ChangeKindTrash:
+		return known && now.Deleted
+	case ChangeKindRestore:
+		if c.Op.RestoreRevision == 0 {
+			return known && !now.Deleted
+		}
+		f, older, err := version{c.Op.EntityID, c.Op.RestoreRevision}.open(s.docs)
+		if err != nil {
+			return false
+		}
+		f.Close()
+		return known && !now.Deleted && older.Hash == now.Hash
+	}
+	return false
 }
 
 func (s *Service) saveChange(run string, number int, c change) error {

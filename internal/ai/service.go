@@ -172,6 +172,9 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if _, err := s.db.Exec(chatSchema + iconSchema + modelSchema + journalSchema + attemptSchema + seenSchema + unsavedSchema + nextSchema + marketSchema); err != nil {
 		return nil, err
 	}
+	if err := openUnsaved(s.db); err != nil {
+		return nil, err
+	}
 	if err := openEmbeddings(s.db); err != nil {
 		return nil, err
 	}

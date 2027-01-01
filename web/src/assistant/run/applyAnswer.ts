@@ -1,6 +1,7 @@
 import type { Document, EditOutcome, Entry, ProposedEdit, RunEvent } from '../../api'
 import type { LayoutEdit } from '../../editor/types'
 import { errorMessage } from '../../lib/errors'
+import { left } from '../../lib/left'
 import { noteOfPart } from '../../markdown/passages'
 import type { AssistantProps } from '../state/types'
 import { abortable } from './abortable'
@@ -41,11 +42,13 @@ function afterDrawing(text: string, size: ProposedEdit, drawn: ProposedEdit): Pr
  * Makes the changes of an answer, which this page has to have taken: see takeChanges.ts. Changes the
  * note of the message, which can be behind another one by now, then the other files. Those stay as
  * they are when the note cannot be changed. A size that doesn't fit keeps nothing else from being done.
+ * `begin` comes before the first change. Fails only when the page is closed before all are made.
  */
 export async function applyAnswer(
   book: Book,
   request: Request,
   { edits = [], actions = [] }: RunEvent,
+  begin: () => Promise<void>,
 ): Promise<Applied> {
   const { doc, key, text, passages, thread, image, signal } = request
   const quoted = passages?.filter((part) => noteOfPart(part, key) === doc.id)
@@ -69,6 +72,7 @@ export async function applyAnswer(
       await warmUp(book.props, doc.path, edited(text, there, thread))
     }
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
+    await begin()
     // Nobody else makes them, so this page also does when the owner has left the note meanwhile.
     const props = book.isMounted ? book.props : undefined
     if (!props) throw new Error('The original note is no longer open.')
@@ -106,6 +110,7 @@ export async function applyAnswer(
     if (unsized) throw unsized
     return { outcome: applied ? 'applied' : 'skipped', links }
   } catch (error) {
+    if (signal.reason === left) throw left
     return {
       outcome: applied ? 'partial' : 'skipped',
       error: signal.aborted ? 'Stopped.' : errorMessage(error),

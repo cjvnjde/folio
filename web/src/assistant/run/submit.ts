@@ -160,8 +160,13 @@ export async function submit(book: Book, id: string, what: Prompt | Comment): Pr
     }
 
     const taken = await takeChanges(book, request, result, progress)
-    await record(book, request, pending.user, result, taken)
-    await tellOutcome(book, request, taken)
+    let kept = false
+    try {
+      await record(book, request, pending.user, result, taken)
+      kept = true
+    } finally {
+      await tellOutcome(book, request, taken, kept)
+    }
     const { by, applied } = taken
     // Otherwise the owner looks at it first, before the next message goes out.
     const isFine = !signal.aborted && !applied?.error && !applied?.missed

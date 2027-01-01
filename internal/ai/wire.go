@@ -573,6 +573,11 @@ type ChangesClaim struct {
 	By string `json:"by,omitempty"`
 	// Watching only waits until another browser or the server has saved them.
 	Watching bool `json:"watching,omitzero"`
+	// Back gives the changes that By took to the server, because the page that wanted to make
+	// them was closed. Everything that it stored has to be on the server by then.
+	Back bool `json:"back,omitzero"`
+	// Begun comes with Back when that page can have made some of them.
+	Begun bool `json:"begun,omitzero"`
 }
 
 // ChangesSaved is the answer to a ChangesClaim.
@@ -938,10 +943,12 @@ const (
 	OutcomeApplied Outcome = "applied"
 	OutcomeSkipped Outcome = "skipped"
 	OutcomePartial Outcome = "partial"
+	// OutcomePending means that nobody has said yet what became of them.
+	OutcomePending Outcome = "pending"
 )
 
 // EditOutcome is the body and the answer of PUT /api/ai/runs/{id}/outcome:
-// what the browser did with the proposed changes of a run.
+// what the browser did with the proposed changes of a run. It is never pending.
 type EditOutcome struct {
 	Outcome Outcome `json:"outcome"`
 }
