@@ -13,7 +13,7 @@ import { PurposeCard } from './PurposeCard'
 import { QuickList } from './QuickList'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
-import { hasRow, organize, placed, type Sort } from './tree'
+import { hasRow, organize, placed, withActive, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
 import { useAppState } from '../sync/useAppState'
@@ -52,10 +52,11 @@ export default function Navigation({
   const [sort, setSort] = useAppState<Sort>('sort', (kept) => (kept === 'edited' ? kept : 'name'))
   const [showsHidden, showHidden] = useAppState('showHidden', (kept) => kept === true)
   const { choices } = hiding
-  const tree = useMemo(
+  const base = useMemo(
     () => organize(vault.entries, session.assets, { sort, choices, showsHidden }),
     [vault.entries, session.assets, sort, choices, showsHidden],
   )
+  const tree = useMemo(() => withActive(base, active), [base, active])
   const treeRef = useRef<TreeHandle>(null)
   const files = useRef<HTMLDivElement>(null)
   const [chosen, show] = useAppState<View>('sidebar', (kept) => (kept === 'chats' ? kept : 'files'))

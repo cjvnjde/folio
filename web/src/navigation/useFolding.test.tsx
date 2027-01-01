@@ -99,6 +99,27 @@ it('folds what is hidden, and brings it back in the same way', () => {
   ])
 })
 
+it('unfolds a temporary hidden branch for the active note and folds it away on leave', () => {
+  const choices = new Map([['A', true]])
+  const hidden = organize(entries, '', { choices })
+  const active = organize(entries, '', { choices, active: 'A/B/one.md' })
+  const { host, rerender } = show(['A', 'A/B'], hidden)
+  expect(host.querySelector('[data-entry="A"]')).toBeNull()
+  rerender(<Host tree={active} open={['A', 'A/B']} />)
+  expect(moves).toEqual([
+    ['A', '0px', '100px'],
+    ['in A', '0px', '100px'],
+  ])
+  moves.length = 0
+  rerender(<Host tree={hidden} open={['A', 'A/B']} />)
+  expect(moves).toEqual([
+    ['A', '100px', '0px'],
+    ['in A', '100px', '0px'],
+  ])
+  act(() => void vi.advanceTimersByTime(timing.duration))
+  expect(host.querySelector('[data-entry="A"]')).toBeNull()
+})
+
 it('moves nothing while the app starts, after a jump or for a new file', () => {
   const { host, rerender } = render(<Host tree={tree} open={[]} />)
   rerender(<Host tree={tree} open={['A']} />)

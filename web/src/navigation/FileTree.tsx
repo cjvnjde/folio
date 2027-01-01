@@ -18,7 +18,7 @@ import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
 import { useHeldPurpose } from './PurposeCard'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
-import { hasRow, invalidParent, placed, rowPath, visibleRows, type Tree } from './tree'
+import { hasRow, invalidParent, placed, rowPath, staysIfHidden, visibleRows, type Tree } from './tree'
 import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
 import { arrowTarget, findTitle } from './treeKeys'
 import { TreeRow, type RowEvents } from './TreeRow'
@@ -174,12 +174,12 @@ export const FileTree = memo(function FileTree({
   )
 
   // The focus goes on to another row when this one goes with these entries.
-  function leave(id: string, entries: Entry[]) {
-    // The row of a folder stays when only its project note goes.
-    if (entries.some((gone) => gone.id === id))
+  function leave(id: string, entries: Entry[], kept = (_entry: Entry) => false) {
+    // The row of a folder stays when only its project note goes, or when the open note keeps it.
+    if (entries.some((gone) => gone.id === id && !kept(gone)))
       leaveRow(id, (other) => {
-        const { path } = tree.byId.get(other)!
-        return !entries.some((gone) => gone.id === other || invalidParent(gone, path))
+        const entry = tree.byId.get(other)!
+        return kept(entry) || !entries.some((gone) => gone.id === other || invalidParent(gone, entry.path))
       })
   }
   function trash(id: string, entries: Entry[]) {
@@ -187,7 +187,7 @@ export const FileTree = memo(function FileTree({
     return actions.trash(entries)
   }
   function hide(id: string, entries: Entry[], hide: boolean) {
-    if (hide && !tree.showsHidden) leave(id, entries)
+    if (hide && !tree.showsHidden) leave(id, entries, (entry) => staysIfHidden(tree, active, entry))
     actions.hide(entries, hide)
   }
   function activate(entry: Entry) {

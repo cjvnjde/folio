@@ -11,7 +11,9 @@ import {
   presentation,
   rowPath,
   rowsIn,
+  staysIfHidden,
   visibleRows,
+  withActive,
   type Tree,
 } from './tree'
 
@@ -303,5 +305,69 @@ describe('hidden files and folders', () => {
         extra.find((e) => e.path === 'Automations')!,
       ),
     ).toBe(true)
+  })
+
+  it('temporarily shows only the open hidden note and its hidden folders without revealing siblings', () => {
+    const extra = [
+      ...files,
+      entry('Archive/2023'),
+      entry('Archive/2023/Old.md', 'note'),
+      entry('Archive/2024/Receipts.md', 'note'),
+      entry('Archive/Project.md', 'note'),
+      entry('Trips/Hidden.md', 'note'),
+      entry('Trips/OtherHidden.md', 'note'),
+      entry('Skills'),
+      entry('Skills/Review.md', 'note'),
+      entry('Skills/Minutes.md', 'note'),
+    ]
+    const choices = new Map([
+      ['Archive', true],
+      ['Trips/Hidden.md', true],
+      ['Trips/OtherHidden.md', true],
+    ])
+    const base = organize(extra, '', { choices })
+    const allIds = new Set(extra.map(({ id }) => id))
+    const shownPaths = (active: string) =>
+      visibleRows(withActive(base, active), allIds).map(({ entry }) => entry.path)
+
+    // Visible note keeps the exact same Tree instance and shows nothing hidden.
+    expect(withActive(base, 'Trips/Rome.md')).toBe(base)
+    expect(shownPaths('Trips/Rome.md')).toEqual(['Trips', 'Trips/Rome.md'])
+
+    // Hidden note in a visible folder shows only that note, not hidden siblings.
+    expect(shownPaths('Trips/Hidden.md')).toEqual(['Trips', 'Trips/Hidden.md', 'Trips/Rome.md'])
+    expect(rowPath(withActive(base, 'Trips/Hidden.md'), 'Trips/Hidden.md')).toBe('Trips/Hidden.md')
+
+    // Note inside a hidden folder shows only its ancestor path, not sibling folders or sibling notes.
+    expect(shownPaths('Archive/2024/Tax.md')).toEqual([
+      'Archive',
+      'Archive/2024',
+      'Archive/2024/Tax.md',
+      'Trips',
+      'Trips/Rome.md',
+    ])
+    expect(rowPath(withActive(base, 'Archive/2024/Tax.md'), 'Archive/2024/Tax.md')).toBe(
+      'Archive/2024/Tax.md',
+    )
+
+    // Folio-hidden Skills note shows only Skills and that skill.
+    expect(shownPaths('Skills/Review.md')).toEqual(['Skills', 'Skills/Review.md', 'Trips', 'Trips/Rome.md'])
+
+    // A project note in a visible folder stays represented by its folder; in a hidden folder, that folder appears.
+    expect(withActive(base, 'Trips/Project.md')).toBe(base)
+    expect(shownPaths('Archive/Project.md')).toEqual(['Archive', 'Trips', 'Trips/Rome.md'])
+    expect(rowPath(withActive(base, 'Archive/Project.md'), 'Archive/Project.md')).toBe('Archive')
+
+    // Hidden attachments are not revealed in the tree.
+    expect(withActive(base, 'Trips/assets/map.png')).toBe(base)
+
+    // staysIfHidden matches the open note and its ancestor folders (or the folder for a project note).
+    const find = (path: string) => extra.find((e) => e.path === path)!
+    expect(staysIfHidden(base, 'Archive/2024/Tax.md', find('Archive'))).toBe(true)
+    expect(staysIfHidden(base, 'Archive/2024/Tax.md', find('Archive/2024'))).toBe(true)
+    expect(staysIfHidden(base, 'Archive/2024/Tax.md', find('Archive/2024/Tax.md'))).toBe(true)
+    expect(staysIfHidden(base, 'Archive/2024/Tax.md', find('Archive/2023'))).toBe(false)
+    expect(staysIfHidden(base, 'Trips/Project.md', find('Trips'))).toBe(true)
+    expect(staysIfHidden(base, 'Trips/Project.md', find('Trips/Rome.md'))).toBe(false)
   })
 })

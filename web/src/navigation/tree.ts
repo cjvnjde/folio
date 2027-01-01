@@ -41,6 +41,8 @@ export interface Tree {
   projects: Map<string, Entry>
   /** The hidden entries by ID. */
   hidden: Map<string, Hidden>
+  /** Hidden entries temporarily shown for the open note, by ID. */
+  shown: ReadonlySet<string>
   /** What Folio hides as long as the owner doesn't say otherwise, by ID. */
   tucked: Set<string>
   /** Whether hidden entries have rows now. */
@@ -91,15 +93,18 @@ interface TreeOptions {
   /** What the owner hid or shows. */
   choices?: HiddenChoices
   showsHidden?: boolean
+  /** The open page, whose hidden note and hidden folders still get rows. */
+  active?: string
 }
 
 // The pictures of page icons belong to the app. Moving one would take it from its page.
 const isIcon = (path: string) => path === iconFolder || path.startsWith(`${iconFolder}/`)
+const none: ReadonlySet<string> = new Set()
 
 export function organize(
   entries: Entry[],
   assets: string,
-  { sort = 'name', choices = new Map(), showsHidden = false }: TreeOptions = {},
+  { sort = 'name', choices = new Map(), showsHidden = false, active = '' }: TreeOptions = {},
 ): Tree {
   const storage = storageFolders(entries, assets)
   const children = new Map<string, Entry[]>()
@@ -170,12 +175,61 @@ export function organize(
     .filter((entry) => entry.kind === 'folder' && (!hidden.has(entry.id) || ofOwner(entry)))
     .sort((a, b) => Number(ofOwner(a)) - Number(ofOwner(b)) || compare(a, b))
   trash.sort((a, b) => deletionTime(b) - deletionTime(a) || compare(a, b))
-  return { paths, byId, folders, children, projects, hidden, tucked, showsHidden, trash }
+  const tree: Tree = {
+    paths,
+    byId,
+    folders,
+    children,
+    projects,
+    hidden,
+    shown: none,
+    tucked,
+    showsHidden,
+    trash,
+  }
+  return active ? withActive(tree, active) : tree
+}
+
+// The row that stands for the open note: the note itself, or its folder for a project note.
+function activeTarget(tree: Pick<Tree, 'byId' | 'paths' | 'projects'>, active: string) {
+  const entry = tree.byId.get(active)
+  if (!entry || entry.kind !== 'note') return undefined
+  const folder = dirname(entry.path)
+  return tree.projects.get(folder) === entry ? tree.paths.get(folder) : entry
+}
+
+function activeShown(
+  tree: Pick<Tree, 'byId' | 'paths' | 'projects' | 'hidden' | 'showsHidden'>,
+  active: string,
+) {
+  if (!active || tree.showsHidden) return none
+  const target = activeTarget(tree, active)
+  if (!target || !tree.hidden.has(target.id)) return none
+  const shown = new Set<string>()
+  for (let at = target.path; at; at = dirname(at)) {
+    const ancestor = tree.paths.get(at)
+    if (ancestor && tree.hidden.has(ancestor.id)) shown.add(ancestor.id)
+  }
+  return shown
+}
+
+/** Shows the open hidden note and its hidden ancestor folders without revealing other hidden items. */
+export function withActive(tree: Tree, active: string): Tree {
+  const shown = activeShown(tree, active)
+  if (!shown.size && !tree.shown.size) return tree
+  if (shown.size === tree.shown.size && [...shown].every((id) => tree.shown.has(id))) return tree
+  return { ...tree, shown }
+}
+
+/** Whether an entry stays visible in the tree if hidden while this note is open. */
+export function staysIfHidden(tree: Tree, active: string, entry: Entry) {
+  const target = activeTarget(tree, active)
+  return !!target && (entry.id === target.id || invalidParent(entry, target.path))
 }
 
 /** Whether an entry has a row while all folders around it are open. */
 export const hasRow = (tree: Tree, { id }: Pick<Entry, 'id'>) =>
-  tree.byId.has(id) && (tree.showsHidden || !tree.hidden.has(id))
+  tree.byId.has(id) && (tree.showsHidden || !tree.hidden.has(id) || tree.shown.has(id))
 
 /** The file if the tree can show where it is. An attachment has no place there without a row. */
 export function placed(tree: Tree, id: string) {

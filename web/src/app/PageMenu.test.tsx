@@ -6,11 +6,13 @@ import type { EditorRef } from '../editor/types'
 import type { Patch } from '../markdown/passages'
 import type { Vault } from '../sync/types'
 import { render } from '../ui/testing'
+import { notify } from '../ui/Toasts'
 import { exportPdf } from './exportPdf'
 import { PageMenu } from './PageMenu'
 import type { Panels } from './usePanels'
 
 vi.mock('./exportPdf', () => ({ exportPdf: vi.fn() }))
+vi.mock('../ui/Toasts', () => ({ notify: vi.fn() }))
 
 const doc: Document = {
   id: 'plan',
@@ -143,4 +145,43 @@ it('exports what is typed but not saved yet, also without a connection', async (
   const item = await open({}, { editor, vault, touch: true })
   await act(async () => item('Export as PDF')!.click())
   expect(exportPdf).toHaveBeenCalledWith({ ...doc, text: 'Typed just now' }, vault, true)
+})
+
+it('moves the open note to trash and can restore it from the toast', async () => {
+  vi.mocked(notify).mockClear()
+  const trash = vi.fn(async () => {})
+  const restore = vi.fn(async () => {})
+  const styled = { ...doc, id: 'nia', path: 'English/Words/Anime/⚔️ Nia Liston.md' }
+  const item = await open({ trash, restore }, { file: styled, doc: styled })
+  const menuItem = item('Move to trash')!
+  expect(menuItem.classList.contains('danger')).toBe(true)
+  await act(async () => menuItem.click())
+  expect(trash).toHaveBeenCalledExactlyOnceWith('nia')
+  const [message, undo] = vi.mocked(notify).mock.lastCall!
+  expect(message).toBe('Moved “Nia Liston” to trash')
+  await act(async () => undo!())
+  expect(restore).toHaveBeenCalledExactlyOnceWith('nia')
+})
+
+it('moves an open attachment to trash and reports failures', async () => {
+  vi.mocked(notify).mockClear()
+  const file = { ...doc, id: 'map', path: 'assets/map.png', kind: 'asset' } as const
+  const trash = vi.fn(async () => {})
+  const restore = vi.fn(async () => {
+    throw new Error('Disk full')
+  })
+  const item = await open({ trash, restore }, { file, doc: null })
+  await act(async () => item('Move to trash')!.click())
+  expect(trash).toHaveBeenCalledExactlyOnceWith('map')
+  const [message, undo] = vi.mocked(notify).mock.lastCall!
+  expect(message).toBe('Moved “map.png” to trash')
+  await act(async () => undo!())
+  expect(vi.mocked(notify).mock.lastCall).toEqual(['Disk full'])
+
+  const failing = vi.fn(async () => {
+    throw new Error('Cannot delete')
+  })
+  const second = await open({ trash: failing }, { file, doc: null })
+  await act(async () => second('Move to trash')!.click())
+  expect(vi.mocked(notify).mock.lastCall).toEqual(['Cannot delete'])
 })

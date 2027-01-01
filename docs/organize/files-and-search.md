@@ -45,6 +45,7 @@ Names can't have a slash, a backslash, a colon or a dot at the start.
 To clear the sidebar of what you rarely need, such as finished work, right-click a file or folder and choose **Hide**. A folder hides everything in it. Nothing moves on the disk, links go on working, and the file is hidden on all your devices.
 
 - **See what is hidden:** choose **Show hidden** in the menu with the three dots above the files. Hidden files are pale then, and the three dots are blue.
+- **While a hidden note is open:** only that note and its hidden folders appear pale in the sidebar so you can see where you are, without showing other hidden files.
 - **Bring something back:** right-click it there and choose **Unhide**. A file in a hidden folder comes back together with that folder.
 - **Search and links** still find hidden notes, after all others. When you choose a hidden folder in the search, **Show hidden** turns on.
 - **The assistant** reads hidden notes like any other.
@@ -73,7 +74,7 @@ Open the menu next to the name of the note, at the top, and choose **Contents**.
 
 ## Trash
 
-Deleted files are in the trash can at the bottom of the sidebar, **Trash**, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
+Move a note or file to the trash from its menu in the sidebar or the menu next to its name at the top. Deleted files are in the trash can at the bottom of the sidebar, **Trash**, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
 
 A folder can hold files that Folio doesn't show, such as hidden ones that another program made. Folio never deletes those. When you move such a folder to the trash or rename it, it stays on the disk with these files, and Folio no longer lists it.
 

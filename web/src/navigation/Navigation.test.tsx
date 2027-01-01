@@ -644,7 +644,7 @@ describe('hiding files and folders', () => {
   const row = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-entry="${id}"]`)!
 
   it('takes a note away, puts the focus on the next one, and can take that back', async () => {
-    const { host } = render(navigation({ ...vault, entries }))
+    const { host } = render(navigation({ ...vault, entries }, { active: 'B.md' }))
     act(() => row(host, 'A.md').focus())
     await choose(row(host, 'A.md'), 'Hide')
     expect(rows(host)).toEqual(['Old', 'Trips', 'B.md'])
@@ -654,6 +654,50 @@ describe('hiding files and folders', () => {
     act(() => undo!())
     expect(rows(host)).toEqual(['Old', 'Trips', 'A.md', 'B.md'])
     expect(readState('hidden:A.md')).toBeUndefined()
+  })
+
+  it('shows only the active hidden note and its hidden ancestor folders semi-transparently until left', async () => {
+    keepState('hidden:Old', true)
+    const nested = [
+      ...entries,
+      folder('Old/2023'),
+      note('Old/2023/Earlier.md'),
+      note('Old/Receipts.md'),
+      folder('Skills'),
+      note('Skills/Review.md'),
+      note('Skills/Minutes.md'),
+    ]
+    const ref = createRef<NavigationHandle>()
+    const show = (active: string) => navigation({ ...vault, entries: nested }, { active, ref })
+    const { host, rerender } = render(show('Old/Tax.md'))
+
+    // Only the hidden folder path and open hidden note show (marked hidden and selected), not siblings.
+    expect(rows(host)).toEqual(['Old (hidden)', 'Old/Tax.md (hidden)', 'Trips', 'A.md', 'B.md'])
+    expect(row(host, 'Old/Tax.md').getAttribute('aria-selected')).toBe('true')
+    expect(host.querySelector<HTMLElement>('.fn-inside[data-folder="Old"]')?.dataset.activeBranch).toBe(
+      'true',
+    )
+    // Revealing the active hidden note focuses it without turning Show hidden on for the whole vault.
+    act(() => ref.current!.reveal('Old/Tax.md'))
+    expect(document.activeElement).toBe(row(host, 'Old/Tax.md'))
+    expect(readState('showHidden')).toBeUndefined()
+
+    // Switching to a Folio-hidden skill swaps the temporary hidden branch.
+    rerender(show('Skills/Review.md'))
+    expect(rows(host)).toEqual(['Skills (hidden)', 'Skills/Review.md (hidden)', 'Trips', 'A.md', 'B.md'])
+    expect(row(host, 'Skills/Review.md').getAttribute('aria-selected')).toBe('true')
+
+    // Switching to a visible note removes the temporary hidden branch again.
+    rerender(show('A.md'))
+    expect(rows(host)).toEqual(['Trips', 'A.md', 'B.md'])
+
+    // Hiding the currently active note keeps it pale in place until another note is opened.
+    act(() => row(host, 'A.md').focus())
+    await choose(row(host, 'A.md'), 'Hide')
+    expect(rows(host)).toEqual(['Trips', 'A.md (hidden)', 'B.md'])
+    expect(document.activeElement).toBe(row(host, 'A.md'))
+    rerender(show('B.md'))
+    expect(rows(host)).toEqual(['Trips', 'B.md'])
   })
 
   it('shows what is hidden on request, and unhides it with the folder around it', async () => {
