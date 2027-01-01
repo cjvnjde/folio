@@ -50,9 +50,9 @@ func (p *openAI) searchWithOptions(ctx context.Context, model ModelChoice, query
 	case p.nativeKind == "openai":
 		return p.searchOpenAI(ctx, model, query)
 	case p.nativeKind == "gemini":
-		return (&geminiProvider{endpoint: p.endpoint, key: p.key, client: p.client}).search(ctx, model, query)
+		return (&geminiProvider{endpoint: p.endpoint, key: p.key, client: p.client}).searchWithOptions(ctx, model, query, results, engine, mode)
 	case p.nativeKind == "anthropic":
-		return (&anthropicProvider{endpoint: p.endpoint, key: p.key, client: p.client}).search(ctx, model, query)
+		return (&anthropicProvider{endpoint: p.endpoint, key: p.key, client: p.client}).searchWithOptions(ctx, model, query, results, engine, mode)
 	default:
 		return nil, used{}, errSearch
 	}
@@ -190,8 +190,8 @@ func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query stri
 	return found, tally(answer.Usage), nil
 }
 
-// search uses Google's native Gemini generateContent endpoint with Google Search grounding.
-func (p *geminiProvider) search(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
+// searchWithOptions uses Google's native Gemini generateContent endpoint with Google Search grounding.
+func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	rawModel := strings.TrimPrefix(model.Model, "models/")
@@ -244,8 +244,8 @@ func (p *geminiProvider) search(ctx context.Context, model ModelChoice, query st
 	return found, geminiUsage(answer.Usage), nil
 }
 
-// search calls Anthropic's Messages API with the built-in web_search server tool.
-func (p *anthropicProvider) search(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
+// searchWithOptions calls Anthropic's Messages API with the built-in web_search server tool.
+func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	baseOrigin := originOfURL(p.endpoint)

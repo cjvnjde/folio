@@ -15,8 +15,6 @@ import (
 
 	"github.com/maximhq/bifrost/core/providers/anthropic"
 	"github.com/maximhq/bifrost/core/schemas"
-
-	"folio/internal/tools"
 )
 
 const anthropicAPIVersion = "2023-06-01"
@@ -50,10 +48,6 @@ func (p *anthropicProvider) send(ctx context.Context, r providerRequest) (*http.
 func (p *anthropicProvider) searches() bool {
 	u, err := url.Parse(p.endpoint)
 	return err == nil && strings.EqualFold(u.Hostname(), "api.anthropic.com")
-}
-
-func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
-	return p.search(ctx, model, query)
 }
 
 func (p *anthropicProvider) embed(context.Context, string, []string, embedPurpose) ([][]float32, error) {

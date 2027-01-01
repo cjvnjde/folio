@@ -17,8 +17,6 @@ import (
 	"github.com/maximhq/bifrost/core/providers/gemini"
 	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
-
-	"folio/internal/tools"
 )
 
 // geminiProvider speaks the native Google Gemini API using bifrost/core's
@@ -55,10 +53,6 @@ func (p *geminiProvider) post(ctx context.Context, model, method string, body []
 func (p *geminiProvider) searches() bool {
 	u, err := url.Parse(p.endpoint)
 	return err == nil && strings.EqualFold(u.Hostname(), "generativelanguage.googleapis.com")
-}
-
-func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
-	return p.search(ctx, model, query)
 }
 
 func normalizeGeminiModel(model string) string {
