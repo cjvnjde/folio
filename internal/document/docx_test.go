@@ -141,3 +141,15 @@ func TestATrackedChangeCountsAsItIsNow(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestSymbolsOfWordAreLetters(t *testing.T) {
+	sign := func(font, place string) string { return `<w:sym w:font="` + font + `" w:char="` + place + `"/>` }
+	line := func(content string) string {
+		return `<w:p><w:r><w:t xml:space="preserve">5 </w:t>` + content + `<w:t>g</w:t></w:r></w:p>`
+	}
+	got := wordText(t, nil, line(sign("Symbol", "F06D"))+line(sign("Symbol", "61")+sign("Symbol", "F0B1")+sign("Symbol", "F0A3")+sign("Symbol", "F0AE")+sign("Symbol", "F0FE")+sign("Symbol", "F07E"))+
+		line(sign("Wingdings", "F0FC")+sign("Wingdings", "F021"))+line(sign("Cambria Math", "2264")+sign("Webdings", "F061"))+line(`<w:ptab w:alignment="right"/>`))
+	if want := "5 μg\n\n5 α±≤→⎭∼g\n\n5 ✓�g\n\n5 ≤�g\n\n5 \tg"; got != want {
+		t.Errorf("got\n%q\nwant\n%q", got, want)
+	}
+}

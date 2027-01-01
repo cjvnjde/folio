@@ -662,8 +662,12 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 					if err := write(txt); err != nil {
 						return err
 					}
-				case "tab":
+				case "tab", "ptab":
 					if err := put("\t"); err != nil {
+						return err
+					}
+				case "sym":
+					if err := put(symbolText(xmlAttr(v, "font"), xmlAttr(v, "char"))); err != nil {
 						return err
 					}
 				case "br", "cr":
