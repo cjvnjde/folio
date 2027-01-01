@@ -117,3 +117,27 @@ func TestNumbersAndFormulasOfWord(t *testing.T) {
 		}
 	}
 }
+
+// Word keeps what a paragraph or a run was like before a change that it tracks.
+func TestATrackedChangeCountsAsItIsNow(t *testing.T) {
+	before := func(kind, properties string) string {
+		return `<w:` + kind + `Change w:id="1" w:author="A"><w:` + kind + `>` + properties + `</w:` + kind + `></w:` + kind + `Change>`
+	}
+	line := func(now, was, text string) string {
+		return `<w:p><w:pPr>` + now + before("pPr", was) + `</w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
+	}
+	style := func(id string) string { return `<w:pStyle w:val="` + id + `"/>` }
+	run := func(now, was, text string) string {
+		return `<w:r><w:rPr>` + now + before("rPr", was) + `</w:rPr><w:t>` + text + `</w:t></w:r>`
+	}
+	raised := `<w:vertAlign w:val="superscript"/>`
+	cell := `<w:tc><w:tcPr>` + before("tcPr", `<w:gridSpan w:val="2"/>`) + `</w:tcPr>` + wordParagraph("A") + `</w:tc><w:tc>` + wordParagraph("B") + `</w:tc>`
+	got := wordText(t, nil, line(style("Heading2"), style("Normal"), "Methods")+line(style("Normal"), style("Heading2"), "Plain now")+
+		line("", `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`, "No point any more")+
+		`<w:p><w:r><w:t>10</w:t></w:r>`+run(raised, "", "9")+`<w:r><w:t xml:space="preserve"> cells, not </w:t></w:r>`+run("", raised, "8")+`</w:p>`+
+		`<w:tbl><w:tr>`+cell+`</w:tr></w:tbl>`)
+	want := "## Methods\n\nPlain now\n\nNo point any more\n\n10^9 cells, not 8\n\n| A | B |\n| --- | --- |"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

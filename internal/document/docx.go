@@ -863,80 +863,73 @@ func (s *docxState) readDrawing(v xml.StartElement, drawn *Picture, inline *line
 	return s.addBytes(len(look))
 }
 
-// readRPr tells how a run looks, and whether it stands above the line.
-func readRPr(dec *xml.Decoder) (format marks, err error) {
+// readProperties goes through what an element has as its properties. Where Word tracks a change of
+// them, it keeps those from before inside, and they don't count any more.
+func readProperties(dec *xml.Decoder, property func(name, value string)) error {
 	for depth := 1; depth > 0; {
-		tok, err := dec.Token()
-		if err != nil {
-			return marks{}, ErrBroken
-		}
-		switch v := tok.(type) {
-		case xml.StartElement:
-			depth++
-			value := xmlAttr(v, "val")
-			on := value != "0" && value != "false" && value != "none" && value != "off"
-			switch v.Name.Local {
-			case "rStyle":
-				format.bold = format.bold || strings.EqualFold(value, "Strong")
-				format.italic = format.italic || strings.EqualFold(value, "Emphasis")
-			case "b":
-				format.bold = on
-			case "i":
-				format.italic = on
-			case "u":
-				format.under = on
-			case "strike", "dstrike":
-				format.struck = on
-			case "vertAlign":
-				format.raised, format.lowered = value == "superscript", value == "subscript"
-			}
-		case xml.EndElement:
-			depth--
-		}
-	}
-	return format, nil
-}
-
-func readPPr(dec *xml.Decoder, styleID *string, outlineLvl *int, hasNumPr *bool, numID *string, ilvl *int) error {
-	depth := 1
-	inNumPr := false
-	for depth > 0 {
 		tok, err := dec.Token()
 		if err != nil {
 			return ErrBroken
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
-			depth++
-			switch v.Name.Local {
-			case "pStyle":
-				*styleID = xmlAttr(v, "val")
-			case "outlineLvl":
-				if n, err := strconv.Atoi(xmlAttr(v, "val")); err == nil && n >= 0 && n <= 5 {
-					*outlineLvl = n + 1
+			if strings.HasSuffix(v.Name.Local, "PrChange") {
+				if err := skipElement(dec); err != nil {
+					return err
 				}
-			case "numPr":
-				*hasNumPr = true
-				inNumPr = true
-			case "ilvl":
-				if inNumPr {
-					if n, err := strconv.Atoi(xmlAttr(v, "val")); err == nil {
-						*ilvl = n
-					}
-				}
-			case "numId":
-				if inNumPr {
-					*numID = xmlAttr(v, "val")
-				}
+				continue
 			}
+			depth++
+			property(v.Name.Local, xmlAttr(v, "val"))
 		case xml.EndElement:
 			depth--
-			if v.Name.Local == "numPr" {
-				inNumPr = false
-			}
 		}
 	}
 	return nil
+}
+
+// readRPr tells how a run looks, and whether it stands above the line.
+func readRPr(dec *xml.Decoder) (format marks, err error) {
+	err = readProperties(dec, func(name, value string) {
+		on := value != "0" && value != "false" && value != "none" && value != "off"
+		switch name {
+		case "rStyle":
+			format.bold = format.bold || strings.EqualFold(value, "Strong")
+			format.italic = format.italic || strings.EqualFold(value, "Emphasis")
+		case "b":
+			format.bold = on
+		case "i":
+			format.italic = on
+		case "u":
+			format.under = on
+		case "strike", "dstrike":
+			format.struck = on
+		case "vertAlign":
+			format.raised, format.lowered = value == "superscript", value == "subscript"
+		}
+	})
+	return format, err
+}
+
+func readPPr(dec *xml.Decoder, styleID *string, outlineLvl *int, hasNumPr *bool, numID *string, ilvl *int) error {
+	return readProperties(dec, func(name, value string) {
+		switch name {
+		case "pStyle":
+			*styleID = value
+		case "outlineLvl":
+			if n, err := strconv.Atoi(value); err == nil && n >= 0 && n <= 5 {
+				*outlineLvl = n + 1
+			}
+		case "numPr":
+			*hasNumPr = true
+		case "ilvl":
+			if n, err := strconv.Atoi(value); err == nil {
+				*ilvl = n
+			}
+		case "numId":
+			*numID = value
+		}
+	})
 }
 
 func (s *docxState) readTable(dec *xml.Decoder, depth int) (docxBlock, error) {
@@ -1074,23 +1067,13 @@ func (s *docxState) readTableCell(dec *xml.Decoder, depth int) (string, lookCell
 		case xml.StartElement:
 			switch v.Name.Local {
 			case "tcPr":
-				d := 1
-				for d > 0 {
-					t, err := dec.Token()
-					if err != nil {
-						return "", look, ErrBroken
+				err := readProperties(dec, func(name, value string) {
+					if n, err := strconv.Atoi(value); err == nil && name == "gridSpan" && n > 1 {
+						look.span = min(n, maxDOCXTableCols)
 					}
-					switch tv := t.(type) {
-					case xml.StartElement:
-						d++
-						if tv.Name.Local == "gridSpan" {
-							if n, err := strconv.Atoi(xmlAttr(tv, "val")); err == nil && n > 1 {
-								look.span = min(n, maxDOCXTableCols)
-							}
-						}
-					case xml.EndElement:
-						d--
-					}
+				})
+				if err != nil {
+					return "", look, err
 				}
 			case "p":
 				blocks, err := s.readParagraph(dec, depth+1)
