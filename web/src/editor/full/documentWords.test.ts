@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest'
 import type { DocumentView } from '../../api'
-import { findInSheets, findInTexts, placesOf, rangeIn, textOf, textOfPart } from './documentWords'
+import {
+  findInSheets,
+  findInTexts,
+  partWith,
+  placesOf,
+  rangeIn,
+  rangesOf,
+  textOf,
+  textOfPart,
+} from './documentWords'
 
 const element = (html: string) => {
   const element = document.createElement('div')
@@ -49,6 +58,33 @@ it('finds each of several words if they are not together', () => {
   ])
   expect(placesOf('the rain, the ridge', 'the ridge')).toEqual([[10, 19]])
   expect(placesOf('sun', 'rain')).toEqual([])
+})
+
+it('finds an accent in both of its forms', () => {
+  expect(findInTexts(['Cafe\u0301 and caf\u00e9'], 'CAF\u00c9')).toHaveLength(2)
+  expect(findInTexts(['Cafe\u0301 and caf\u00e9'], 'cafe\u0301')).toHaveLength(2)
+})
+
+it('finds a quote once, also with other punctuation, and never each of its words', () => {
+  const part = textOf(
+    element(
+      '<p>In the spring, the rain is in the hills.</p><p>It was “the best <b>of all</b> years” in the library.</p>',
+    ),
+  )
+  const found = (words: string, searched = false) => rangesOf(part, { words, searched }).map(String)
+  expect(found('"the best of all years" in the library')).toEqual(['the best of all years” in the library'])
+  expect(found('the rain … the library')).toEqual(['the rain', 'the library'])
+  expect(found('in the')).toEqual(['In the'])
+  expect(found('the worst of all rain')).toEqual([])
+  expect(found('hills best', true)).toEqual(['hills', 'best'])
+})
+
+it('knows the first part with a quote or with searched words', () => {
+  const texts = ['the best', 'of all years', 'It was “the best of all years”.']
+  expect(partWith(texts, { words: '"the best of all years"' })).toBe(2)
+  expect(partWith(texts, { words: 'years best', searched: true })).toBe(0)
+  expect(partWith(texts, { words: 'all years' })).toBe(1)
+  expect(partWith(texts, { words: 'snow' })).toBeUndefined()
 })
 
 it('gives the place of a match on the page', () => {

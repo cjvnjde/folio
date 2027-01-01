@@ -199,6 +199,16 @@ it('searches from the page that it is sent to, also when a search began somewher
   expect([status(), text().includes('More rain.')]).toEqual(['2 / 2', true])
 })
 
+it('goes to one of several words that were searched for, when nothing has them together', async () => {
+  const trips = await open('Trips.xlsx', sheets)
+  await act(async () => trips.page.show({ page: 1, words: 'rain ridge', searched: true }))
+  expect(trips.cell()).toBe('Rain')
+  // They can be a quote too, and then only a cell with all of them counts.
+  await act(async () => trips.page.show({ page: 2 }))
+  await act(async () => trips.page.show({ page: 1, words: 'snow ridge' }))
+  expect(trips.cell()).toBeUndefined()
+})
+
 it('goes on to a smaller sheet while a cell is chosen', async () => {
   const more = [...sheets.parts, { name: 'Notes', columns: ['A'], rows: [{ number: 1, cells: ['No rain'] }] }]
   const { page, cell, find, status, element } = await open('Trips.xlsx', { ...sheets, parts: more })
@@ -209,6 +219,18 @@ it('goes on to a smaller sheet while a cell is chosen', async () => {
   expect([status(), cell()]).toEqual(['2 / 2', 'No rain'])
   await act(async () => page.show({ page: 2 }))
   expect(element.textContent).toContain('This sheet is empty.')
+})
+
+it('goes to a cell by its name alone, and to the sheet that a place names', async () => {
+  const { page, cell, element } = await open('Trips.xlsx', sheets)
+  await act(async () => page.show({ page: 1, place: 'B7' }))
+  expect(cell()).toBe('Rain')
+  await act(async () => page.show({ page: 2 }))
+  expect(element.textContent).toContain('This sheet is empty.')
+  await act(async () => page.show({ place: 'sheet Trips, cell A7' }))
+  expect(cell()).toBe('Ridge')
+  await act(async () => page.show({ place: 'A1' }))
+  expect(cell()).toBe('Trail')
 })
 
 it('leaves the keyboard to the chat when the file gets new content', async () => {

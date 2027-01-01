@@ -29,7 +29,18 @@ import { markDocument, partUnder } from './documentMarks'
 import { PartText, Slide } from './documentParts'
 import { DocumentPictures } from './documentPictures'
 import { cellAt, nameOf, partAt, placeOf, placeOfCell } from './documentPlace'
-import { findInSheets, findInTexts, placesOf, rangeIn, textOf, textOfPart, type Found } from './documentWords'
+import {
+  cellWith,
+  findInSheets,
+  findInTexts,
+  partWith,
+  rangeIn,
+  rangesOf,
+  textOf,
+  textOfPart,
+  type Found,
+  type Sought,
+} from './documentWords'
 import { keepPlace, keptPlace, watchPlace } from './keptPlace'
 import { SelectionTools, usePicked } from './SelectionTools'
 import { Sheets } from './Sheets'
@@ -59,7 +70,7 @@ interface Target {
   part: number
   /** How far down in it, from 0 to 1. */
   down?: number
-  words?: string
+  sought?: Sought
   found?: Found
 }
 
@@ -189,21 +200,24 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     else goTo({ part: number - 1, down })
   })
   const go = useEffectEvent((place: FilePlace) => {
-    const { words, find: query } = place
-    const named = partAt(view, place)
-    // Its heading can be another one now.
-    const found = words && named === undefined ? findInTexts(textsOf(view), words)[0]?.part : named
-    if (found !== undefined) {
-      taken.current = undefined
-      if (isSheet) {
-        const cell = cellAt(view, found, place.place)
-        const match =
-          !cell && words ? findInSheets(view, words).find(({ part }) => part === found) : undefined
-        setAt(found)
+    const { words, searched, find: query } = place
+    const sought = words ? { words, searched } : undefined
+    let part = partAt(view, place)
+    if (isSheet) {
+      const cell = cellAt(view, part ?? at, place.place)
+      const match = !cell && sought ? cellWith(view, sought, part) : undefined
+      part ??= match ? match.part : cell && at
+      if (part !== undefined) {
+        setAt(part)
         setShownCell(cell ?? (match && { row: match.from, column: match.to + 1, quiet: true }))
-      } else goTo({ part: found, words })
+      }
+    } else {
+      // Its heading can be another one now.
+      part ??= sought && partWith(textsOf(view), sought)
+      if (part !== undefined) goTo({ part, sought })
     }
-    if (query !== undefined) openSearch(query, found)
+    if (part !== undefined) taken.current = undefined
+    if (query !== undefined) openSearch(query, part)
   })
 
   // The page got wider or narrower, and the slides are in another order now.
@@ -219,10 +233,10 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     const { current } = main
     const element = target && elementOf(target.part)
     if (!current || !element) return
-    const { found, words, down = 0 } = target
-    const drawn = found || words ? textOf(element) : undefined
-    const [from, to] = found ? [found.from, found.to] : (words && placesOf(drawn!.text, words)[0]) || []
-    const range = drawn && from !== undefined ? rangeIn(drawn, from, to!) : undefined
+    const { found, sought, down = 0 } = target
+    const range = found
+      ? rangeIn(textOf(element), found.from, found.to)
+      : sought && rangesOf(textOf(element), sought)[0]
     const top = barSpace()
     if (!range) {
       current.scrollTop = paged
@@ -304,7 +318,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
   /** Opens the search, or looks for other words. It begins at `part`, if something went there just now. */
   function openSearch(query?: string, part?: number) {
     input.current?.select()
-    setTarget((target) => target && { ...target, words: undefined })
+    setTarget((target) => target && { ...target, sought: undefined })
     if (query) return look(query, part)
     const empty = { query: '', matches: [], current: 0, start: part ?? at }
     setSearch((search) => (query === undefined && search) || empty)
@@ -331,14 +345,14 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     observer.observe(current)
     return () => observer.disconnect()
   }, [])
-  const sought = target?.words
+  const sought = target?.sought
   const soughtIn = target?.part
   useLayoutEffect(() => {
     if (!text.current || !marks.current) return
     return markDocument(text.current, marks.current, {
       found: search?.matches.slice(Math.max(0, search.current - mostColored), search.current + mostColored),
       current: search?.matches[search.current],
-      sought: sought === undefined ? undefined : { part: soughtIn!, words: sought },
+      sought: sought && { ...sought, part: soughtIn! },
       parts: asked.map((part) => ({ part, at: partAt(view, part) })),
       lit,
     })

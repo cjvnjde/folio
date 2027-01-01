@@ -1,7 +1,7 @@
 import { boxIn, lineBoxes } from '../parts/boxes'
 import { partBoxes } from '../parts/partFrames'
 import type { PartMark } from '../parts/partMarks'
-import { placesOf, rangeIn, textOf, type Found, type PartText } from './documentWords'
+import { rangeIn, rangesOf, textOf, type Found, type PartText, type Sought } from './documentWords'
 
 // What is marked in an Office file or an e-book. The words of the chat have boxes with their
 // numbers, as in a PDF. Words that someone looks for can be very many, so the browser colors them.
@@ -10,7 +10,7 @@ interface Marks {
   found?: Found[]
   current?: Found
   /** Words that something leads to, in one part. */
-  sought?: { part: number; words: string }
+  sought?: Sought & { part: number }
   /** What the chat points at, with the part that it is in if that is known. */
   parts: { part: PartMark; at?: number }[]
   lit?: string
@@ -30,9 +30,9 @@ export function markDocument(host: HTMLElement, layer: HTMLElement, marks: Marks
     if (element && !texts.has(at)) texts.set(at, textOf(element))
     return texts.get(at)
   }
-  const rangesOf = (at: number, places: (text: string) => [number, number][]) => {
+  const find = (at: number, sought: Sought) => {
     const text = textAt(at)
-    return text ? places(text.text).flatMap(([from, to]) => rangeIn(text, from, to) ?? []) : []
+    return text ? rangesOf(text, sought) : []
   }
 
   const colored: Range[][] = names.map(() => [])
@@ -45,15 +45,17 @@ export function markDocument(host: HTMLElement, layer: HTMLElement, marks: Marks
   const area = host.getBoundingClientRect()
   let isAsked = false
   for (const { part, at } of parts) {
-    let range: Range | undefined
+    let ranges: Range[] = []
     for (const one of at === undefined ? elements.keys() : [at])
-      if ((range = rangesOf(one, (text) => placesOf(text, part.quote).slice(0, 1))[0])) break
-    if (!range) continue
+      if ((ranges = find(one, { words: part.quote })).length) break
+    if (!ranges.length) continue
     isAsked ||= at === sought?.part && part.quote === sought?.words
-    const boxes = lineBoxes(range.getClientRects?.() ?? []).map((line) => boxIn(area, line))
+    const boxes = ranges
+      .flatMap((range) => lineBoxes(range.getClientRects?.() ?? []))
+      .map((line) => boxIn(area, line))
     layer.append(...partBoxes(part, boxes, lit))
   }
-  if (sought && !isAsked) colored[2] = rangesOf(sought.part, (text) => placesOf(text, sought.words))
+  if (sought && !isAsked) colored[2] = find(sought.part, sought)
 
   if (typeof Highlight === 'undefined') return
   for (const [index, name] of names.entries())

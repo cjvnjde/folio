@@ -22,8 +22,9 @@ export function placeOfCell({ parts }: DocumentView, at: number, { row, column }
   return { page: at + 1, place: `sheet ${name}, cell ${columns![column - 1]}${rows![row].number}` }
 }
 
+/** The cell of a place, also of one that has only its name, such as "B7". */
 export function cellAt({ parts }: DocumentView, at: number, place = ''): Cell | undefined {
-  const [, letters, number] = /, cell ([A-Z]+)(\d+)$/.exec(place) ?? []
+  const [, letters, number] = /(?:^|, cell )([A-Z]+)(\d+)$/.exec(place) ?? []
   const { rows = [], columns = [] } = parts[at] ?? {}
   const column = columns.indexOf(letters) + 1
   const row = rows.findIndex((row) => row.number === Number(number))
@@ -33,7 +34,8 @@ export function cellAt({ parts }: DocumentView, at: number, place = ''): Cell | 
 /** Which part a place is in, from 0, if it says so. */
 export function partAt({ parts }: DocumentView, { page, place }: { page?: number; place?: string }) {
   if (page) return page <= parts.length ? page - 1 : undefined
-  const [, heading] = /^below “([^]*)”$/.exec(place ?? '') ?? []
-  const at = heading ? parts.findIndex(({ name }) => name === heading) : -1
+  const [, heading, sheet] = /^(?:below “([^]*)”|sheet ([^]*), cell [A-Z]+\d+)$/.exec(place ?? '') ?? []
+  const named = heading ?? sheet
+  const at = named ? parts.findIndex(({ name }) => name === named) : -1
   return at < 0 ? undefined : at
 }

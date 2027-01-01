@@ -1,5 +1,6 @@
 import type { DocumentView } from '../../api'
 import { escaped } from '../../lib/text'
+import { findWords, readLetters } from './paperWords'
 
 // Words in an Office file or an e-book. A part that is not on the page has the same text there
 // as in its HTML, so a place in one is a place in the other.
@@ -71,34 +72,77 @@ export function rangeIn({ nodes }: PartText, from: number, to: number) {
 
 const mostFound = 100_000
 
-/** Finds words in any case, however they are broken into lines. */
+/** Finds words in any case, in both forms of a letter with an accent, however they are broken into lines. */
 export function wordsPattern(words: string) {
   const pieces = words.trim().split(/\s+/).filter(Boolean)
-  return pieces.length ? new RegExp(pieces.map(escaped).join(`[\\s${gap}]+`), 'giu') : undefined
+  const inForms = (piece: string) =>
+    `(?:${[...new Set([piece.normalize('NFC'), piece.normalize('NFD')])].map(escaped).join('|')})`
+  return pieces.length ? new RegExp(pieces.map(inForms).join(`[\\s${gap}]+`), 'giu') : undefined
+}
+
+type Place = [from: number, to: number]
+
+/** Where some words are together in a text. */
+function together(text: string, words: string) {
+  const pattern = wordsPattern(words)
+  const places: Place[] = []
+  if (pattern)
+    for (const { index, 0: match } of text.matchAll(pattern)) {
+      places.push([index, index + match.length])
+      if (places.length >= mostFound) break
+    }
+  return places
+}
+
+/** The words of a search that count by themselves. */
+const single = (words: string) => words.split(/\s+/).filter(({ length }) => length > 1)
+
+/**
+ * All places of words that someone searched for. If they are not there together, it is where each
+ * of them is.
+ */
+export function placesOf(text: string, words: string): Place[] {
+  const places = together(text, words)
+  if (places.length) return places
+  return single(words)
+    .flatMap((word) => together(text, word))
+    .toSorted(([a], [b]) => a - b)
+}
+
+/** Words that something leads to: a quote, or what someone searched for. */
+export interface Sought {
+  words: string
+  searched?: boolean
 }
 
 /**
- * Where some words are in a text. If they are not there together, as after a search for several
- * words, it is where each of them is.
+ * Where such words are on the page. A quote has one place. It counts by its letters alone if it is
+ * not there as it is written, as in a PDF: who quotes often writes other quotation marks.
  */
-export function placesOf(text: string, words: string): [from: number, to: number][] {
-  const find = (words: string) => {
-    const pattern = wordsPattern(words)
-    const places: [from: number, to: number][] = []
-    if (pattern)
-      for (const { index, 0: match } of text.matchAll(pattern)) {
-        places.push([index, index + match.length])
-        if (places.length >= mostFound) break
-      }
-    return places
+export function rangesOf(part: PartText, { words, searched }: Sought): Range[] {
+  const { text, nodes } = part
+  const places = searched ? placesOf(text, words) : together(text, words).slice(0, 1)
+  if (places.length || searched) return places.flatMap(([from, to]) => rangeIn(part, from, to) ?? [])
+  const letters = readLetters(nodes.map(({ node }) => node.data))
+  return findWords(letters, words).map(({ from, to }) => {
+    const range = document.createRange()
+    range.setStart(nodes[from[0]].node, from[1])
+    range.setEnd(nodes[to[0]].node, to[1])
+    return range
+  })
+}
+
+/** The first part that has such words. `texts` are read one after the other, as few as it takes. */
+export function partWith(texts: Iterable<string>, { words, searched }: Sought): number | undefined {
+  let other: number | undefined
+  let part = 0
+  for (const text of texts) {
+    if (together(text, words).length) return part
+    if (other === undefined)
+      if (searched ? placesOf(text, words).length : findWords(readLetters([text]), words).length) other = part
+    part++
   }
-  const together = find(words)
-  if (together.length) return together
-  return words
-    .split(/\s+/)
-    .filter(({ length }) => length > 1)
-    .flatMap(find)
-    .toSorted(([a], [b]) => a - b)
+  return other
 }
 
 export interface Found {
@@ -123,6 +167,14 @@ export function findInTexts(texts: Iterable<string>, words: string): Found[] {
       part++
     }
   return found
+}
+
+/** The first cell with such words, of one sheet or of all. */
+export function cellWith(view: DocumentView, { words, searched }: Sought, sheet?: number): Found | undefined {
+  for (const one of searched ? [words, ...single(words)] : [words]) {
+    const found = findInSheets(view, one).find(({ part }) => sheet === undefined || part === sheet)
+    if (found) return found
+  }
 }
 
 /** All cells of the sheets that have some words. */
