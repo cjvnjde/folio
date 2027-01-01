@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { EditorView } from '@codemirror/view'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   Cover,
   coverOf,
@@ -32,6 +32,8 @@ afterEach(() => document.body.replaceChildren())
 
 function open(id = 'paper') {
   const note = new EditorView({ parent: document.body })
+  // An editor that hears about a size measures a moment later, when the page can be gone.
+  onTestFinished(() => note.destroy())
   return { note, view: new Cover(note, id, 'PDF') }
 }
 const escape = (target: Element) => {
