@@ -90,11 +90,11 @@ func TestBlockedInTheWordsOfTheLibrary(t *testing.T) {
 			}
 			return &schemas.BifrostChatResponse{Choices: []schemas.BifrostResponseChoice{choice}}
 		}
-		if err := addBifrostChunkToAssembly(&assembly{remaining: 100, said: func() {}}, chunk(true), nil); err != errBlocked {
-			t.Errorf("%s in a stream: %v", reason, err)
-		}
-		if err := addNonStreamBifrost(&assembly{remaining: 100, said: func() {}}, chunk(false), nil); err != errBlocked {
-			t.Errorf("%s: %v", reason, err)
+		for _, streamed := range []bool{true, false} {
+			a := &assembly{remaining: 100, said: func() {}}
+			if err := a.addNative(chunk(streamed), nil); err != errBlocked {
+				t.Errorf("%s, in a stream: %v: %v", reason, streamed, err)
+			}
 		}
 	}
 }

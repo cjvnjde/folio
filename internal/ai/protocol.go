@@ -346,7 +346,9 @@ func fromBifrostUsage(u *schemas.BifrostLLMUsage) used {
 	return out
 }
 
-func addBifrostChunkToAssembly(a *assembly, resp *schemas.BifrostChatResponse, stripCallID func(string) string) error {
+// addNative adds a whole answer of a native protocol, or a part of one. callID takes out of the
+// ID of a call what doesn't belong to it, and can be nil.
+func (a *assembly) addNative(resp *schemas.BifrostChatResponse, callID func(string) string) error {
 	if resp == nil {
 		return nil
 	}
@@ -360,159 +362,68 @@ func addBifrostChunkToAssembly(a *assembly, resp *schemas.BifrostChatResponse, s
 		return errIncomplete
 	}
 	choice := resp.Choices[0]
+	var part completion
+	var thoughts []schemas.ChatReasoningDetails
+	var calls []schemas.ChatAssistantMessageToolCall
 	if choice.ChatStreamResponseChoice != nil && choice.ChatStreamResponseChoice.Delta != nil {
 		delta := choice.ChatStreamResponseChoice.Delta
-		var r reasoning
-		if delta.Reasoning != nil && *delta.Reasoning != "" {
-			r.Reasoning = *delta.Reasoning
-		}
-		r.Details = fromBifrostReasoning(delta.ReasoningDetails)
-		content := ""
-		if delta.Content != nil {
-			content = *delta.Content
-		}
-		if content != "" || len(delta.ToolCalls) > 0 || r.size() > 0 {
-			a.said()
-		}
-		a.reasoning.add(r)
-		for _, tc := range delta.ToolCalls {
-			var part toolCall
-			idx := int(tc.Index)
-			part.Index = &idx
-			if tc.ID != nil {
-				id := *tc.ID
-				if stripCallID != nil {
-					id = stripCallID(id)
+		part.Content, part.Reasoning = orEmpty(delta.Content), orEmpty(delta.Reasoning)
+		thoughts, calls = delta.ReasoningDetails, delta.ToolCalls
+	} else if choice.ChatNonStreamResponseChoice != nil && choice.ChatNonStreamResponseChoice.Message != nil {
+		msg := choice.ChatNonStreamResponseChoice.Message
+		if msg.Content != nil {
+			part.Content = orEmpty(msg.Content.ContentStr)
+			for _, block := range msg.Content.ContentBlocks {
+				if block.Type == schemas.ChatContentBlockTypeText && msg.Content.ContentStr == nil {
+					part.Content += orEmpty(block.Text)
 				}
-				part.ID = id
-			}
-			if tc.Type != nil {
-				part.Type = *tc.Type
-			}
-			if tc.Function.Name != nil {
-				part.Function.Name = *tc.Function.Name
-			}
-			part.Function.Arguments = tc.Function.Arguments
-			if len(tc.ExtraContent) > 0 {
-				part.Extra = jsontext.Value(tc.ExtraContent)
-			}
-			if err := a.addCall(idx, part); err != nil {
-				return err
 			}
 		}
-		if a.remaining -= len(content); a.remaining < 0 {
-			return errBudget
-		}
-		if content != "" {
-			a.text.WriteString(content)
-			if a.to.text != nil && len(a.calls) == 0 {
-				a.to.text(content)
+		if msg.ChatAssistantMessage != nil {
+			part.Reasoning = orEmpty(msg.Reasoning)
+			thoughts, calls = msg.ReasoningDetails, msg.ToolCalls
+			for i := range calls {
+				calls[i].Index = uint16(i) // Only the calls of a stream are numbered.
 			}
 		}
 	}
-	if choice.FinishReason != nil && *choice.FinishReason != "" {
-		switch *choice.FinishReason {
-		case "stop", "end_turn":
-			a.finished = true
-		case "tool_calls", "tool_use":
-			if len(a.calls) == 0 {
-				return errIncomplete
-			}
-			a.finished = true
-		case "length", "max_tokens", "model_context_window_exceeded":
-			a.finished, a.cut = true, true
-		case "error":
-			return errProvider
-		case "content_filter", "refusal", "safety", "recitation", "blocklist", "prohibited_content", "spii":
-			return errBlocked
-		default:
-			return errIncomplete
+	part.Details = fromBifrostReasoning(thoughts)
+	for _, c := range calls {
+		index := int(c.Index)
+		call := toolCall{Index: &index, ID: orEmpty(c.ID), Type: orEmpty(c.Type)}
+		if callID != nil {
+			call.ID = callID(call.ID)
 		}
+		call.Function.Name, call.Function.Arguments = orEmpty(c.Function.Name), c.Function.Arguments
+		if len(c.ExtraContent) > 0 {
+			call.Extra = jsontext.Value(c.ExtraContent)
+		}
+		part.ToolCalls = append(part.ToolCalls, call)
 	}
-	return nil
+	return a.take(part, nativeFinish(orEmpty(choice.FinishReason)))
 }
 
-func addNonStreamBifrost(a *assembly, resp *schemas.BifrostChatResponse, stripCallID func(string) string) error {
-	if u := fromBifrostUsage(resp.Usage); u.Read+u.Written > 0 {
-		a.used = u
+func orEmpty(s *string) string {
+	if s == nil {
+		return ""
 	}
-	if len(resp.Choices) != 1 || resp.Choices[0].ChatNonStreamResponseChoice == nil || resp.Choices[0].ChatNonStreamResponseChoice.Message == nil {
-		return errIncomplete
+	return *s
+}
+
+// nativeFinish is the reason for the end of an answer in the words of OpenAI. The library
+// translates most of them, but not all.
+func nativeFinish(reason string) string {
+	switch reason {
+	case "end_turn", "stop_sequence":
+		return "stop"
+	case "tool_use":
+		return "tool_calls"
+	case "max_tokens", "model_context_window_exceeded":
+		return "length"
+	case "refusal", "safety", "recitation", "blocklist", "prohibited_content", "spii":
+		return "content_filter"
 	}
-	ch := resp.Choices[0]
-	msg := ch.ChatNonStreamResponseChoice.Message
-	var r reasoning
-	if msg.ChatAssistantMessage != nil {
-		if msg.Reasoning != nil {
-			r.Reasoning = *msg.Reasoning
-		}
-		r.Details = fromBifrostReasoning(msg.ReasoningDetails)
-		for i, tc := range msg.ToolCalls {
-			var part toolCall
-			idx := i
-			part.Index = &idx
-			if tc.ID != nil {
-				id := *tc.ID
-				if stripCallID != nil {
-					id = stripCallID(id)
-				}
-				part.ID = id
-			}
-			if tc.Type != nil {
-				part.Type = *tc.Type
-			}
-			if tc.Function.Name != nil {
-				part.Function.Name = *tc.Function.Name
-			}
-			part.Function.Arguments = tc.Function.Arguments
-			if err := a.addCall(i, part); err != nil {
-				return err
-			}
-		}
-	}
-	content := ""
-	if msg.Content != nil {
-		if msg.Content.ContentStr != nil {
-			content = *msg.Content.ContentStr
-		} else {
-			for _, b := range msg.Content.ContentBlocks {
-				if b.Type == schemas.ChatContentBlockTypeText && b.Text != nil {
-					content += *b.Text
-				}
-			}
-		}
-	}
-	if content != "" || len(a.calls) > 0 || r.size() > 0 {
-		a.said()
-	}
-	a.reasoning.add(r)
-	if a.remaining -= len(content); a.remaining < 0 {
-		return errBudget
-	}
-	if content != "" {
-		a.text.WriteString(content)
-		if a.to.text != nil && len(a.calls) == 0 {
-			a.to.text(content)
-		}
-	}
-	if ch.FinishReason != nil {
-		switch *ch.FinishReason {
-		case "stop", "end_turn":
-			a.finished = true
-		case "tool_calls", "tool_use":
-			if len(a.calls) == 0 {
-				return errIncomplete
-			}
-			a.finished = true
-		case "length", "max_tokens", "model_context_window_exceeded":
-			a.finished, a.cut = true, true
-		case "content_filter", "refusal", "safety", "recitation", "blocklist", "prohibited_content", "spii":
-			return errBlocked
-		default:
-			return errIncomplete
-		}
-	}
-	return nil
+	return reason
 }
 
 func bifrostErrToError(be *schemas.BifrostError) error {

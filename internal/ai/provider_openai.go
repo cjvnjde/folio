@@ -210,46 +210,7 @@ func (a *assembly) add(data []byte) error {
 		// text here at the end of a stream.
 		delta = choice.Message
 	}
-	if !delta.empty() {
-		a.said()
-	}
-	a.reasoning.add(delta.reasoning)
-	for i, part := range delta.ToolCalls {
-		if part.Index != nil {
-			i = *part.Index
-		}
-		if err := a.addCall(i, part); err != nil {
-			return err
-		}
-	}
-	if a.remaining -= len(delta.Content); a.remaining < 0 {
-		return errBudget
-	}
-	if delta.Content != "" {
-		a.text.WriteString(delta.Content)
-		if a.to.text != nil && len(a.calls) == 0 {
-			a.to.text(delta.Content)
-		}
-	}
-	switch choice.FinishReason {
-	case "":
-	case "stop":
-		a.finished = true
-	case "tool_calls":
-		if len(a.calls) == 0 {
-			return errIncomplete
-		}
-		a.finished = true
-	case "length":
-		a.finished, a.cut = true, true
-	case "error":
-		return errProvider
-	case "content_filter":
-		return errBlocked
-	default:
-		return errIncomplete
-	}
-	return nil
+	return a.take(delta, choice.FinishReason)
 }
 
 // count takes the number of tokens from what follows an answer. A mistake there

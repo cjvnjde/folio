@@ -598,7 +598,7 @@ The adapter routes each provider (configured via `AI_BASE_URL`, `AI_PROVIDERS` o
 
 Everything that Folio asks of a provider, also pictures, recordings, vectors, batches, searches and lists of models, goes through `send` in [request.go](../internal/ai/request.go). It decides which error an answer is: a status with its `Retry-After`, a request that is too long, or an optional field that the provider doesn't know.
 
-All protocols read an answer with the same function, `answer` in [stream.go](../internal/ai/stream.go). It has the limits of time and size, recognizes a cut stream, and waits only three seconds for the number of tokens after the end. A new protocol gives it only a function for one event and one for a whole answer, like `openAIEvents`, `anthropicEvents` and `geminiEvents`, which fill the `assembly` of [assembly.go](../internal/ai/assembly.go).
+All protocols read an answer with the same function, `answer` in [stream.go](../internal/ai/stream.go). It has the limits of time and size, recognizes a cut stream, and waits only three seconds for the number of tokens after the end. A new protocol gives it only a function for one event and one for a whole answer, like `openAIEvents`, `anthropicEvents` and `geminiEvents`, which fill the `assembly` of [assembly.go](../internal/ai/assembly.go). Its `take` has the rules for a part of an answer and for the reason of its end, which `nativeFinish` translates into the words of OpenAI.
 
 A plain reply is Markdown, never an edit. Discussion and document contents are untrusted data. To change something the provider calls a tool, with JSON **arguments**. For example, `patch_note`:
 

@@ -25,6 +25,51 @@ type pendingCall struct {
 	arguments strings.Builder // parallel calls can arrive interleaved
 }
 
+// take adds a part of the answer. finish is why the answer ends with it, in the words of OpenAI,
+// or "" when more follows.
+func (a *assembly) take(part completion, finish string) error {
+	if !part.empty() {
+		a.said()
+	}
+	a.reasoning.add(part.reasoning)
+	for i, call := range part.ToolCalls {
+		if call.Index != nil {
+			i = *call.Index
+		}
+		if err := a.addCall(i, call); err != nil {
+			return err
+		}
+	}
+	if a.remaining -= len(part.Content); a.remaining < 0 {
+		return errBudget
+	}
+	if part.Content != "" {
+		a.text.WriteString(part.Content)
+		if a.to.text != nil && len(a.calls) == 0 {
+			a.to.text(part.Content)
+		}
+	}
+	switch finish {
+	case "":
+	case "stop":
+		a.finished = true
+	case "tool_calls":
+		if len(a.calls) == 0 {
+			return errIncomplete
+		}
+		a.finished = true
+	case "length":
+		a.finished, a.cut = true, true
+	case "error":
+		return errProvider
+	case "content_filter":
+		return errBlocked
+	default:
+		return errIncomplete
+	}
+	return nil
+}
+
 func (a *assembly) addCall(index int, part toolCall) error {
 	// Models read a dozen notes in one step. The budgets of the run limit what the
 	// calls and their results cost, so this only stops an answer that is broken.

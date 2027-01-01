@@ -329,7 +329,7 @@ func geminiEvents(a *assembly) events {
 			if err != nil {
 				return err
 			}
-			return addNonStreamBifrost(a, resp.ToBifrostChatResponse(), providerUtils.StripThoughtSignature)
+			return a.addNative(resp.ToBifrostChatResponse(), providerUtils.StripThoughtSignature)
 		},
 		event: func(data []byte) (bool, error) {
 			resp, err := parse(data)
@@ -350,7 +350,7 @@ func geminiEvents(a *assembly) events {
 				return false, bifrostErrToError(bifrostErr)
 			}
 			for _, ch := range chunks {
-				if err := addBifrostChunkToAssembly(a, ch, providerUtils.StripThoughtSignature); err != nil {
+				if err := a.addNative(ch, providerUtils.StripThoughtSignature); err != nil {
 					return false, err
 				}
 			}

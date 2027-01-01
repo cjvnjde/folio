@@ -312,7 +312,7 @@ func anthropicEvents(a *assembly, bctx *schemas.BifrostContext) events {
 			if json.Unmarshal(data, &msg) != nil {
 				return errProvider
 			}
-			return addNonStreamBifrost(a, msg.ToBifrostChatResponse(bctx), nil)
+			return a.addNative(msg.ToBifrostChatResponse(bctx), nil)
 		},
 		event: func(data []byte) (bool, error) {
 			var event anthropic.AnthropicStreamEvent
@@ -341,21 +341,7 @@ func anthropicEvents(a *assembly, bctx *schemas.BifrostContext) events {
 					count()
 				}
 				if event.Delta != nil && event.Delta.StopReason != nil {
-					switch *event.Delta.StopReason {
-					case anthropic.AnthropicStopReasonEndTurn, anthropic.AnthropicStopReasonStopSequence:
-						a.finished = true
-					case anthropic.AnthropicStopReasonToolUse:
-						if len(a.calls) == 0 {
-							return false, errIncomplete
-						}
-						a.finished = true
-					case anthropic.AnthropicStopReasonMaxTokens, anthropic.AnthropicStopReasonModelContextWindowExceeded:
-						a.finished, a.cut = true, true
-					case anthropic.AnthropicStopReasonRefusal:
-						return false, errBlocked
-					default:
-						return false, errIncomplete
-					}
+					return false, a.take(completion{}, nativeFinish(string(*event.Delta.StopReason)))
 				}
 				return false, nil
 			}
@@ -363,7 +349,7 @@ func anthropicEvents(a *assembly, bctx *schemas.BifrostContext) events {
 			if bifrostErr != nil {
 				return false, bifrostErrToError(bifrostErr)
 			}
-			return last, addBifrostChunkToAssembly(a, chunk, nil)
+			return last, a.addNative(chunk, nil)
 		},
 	}
 }
