@@ -181,7 +181,11 @@ type Operation struct {
 	// Assisted tells that the assistant wrote some of the text, so that it is not
 	// taken for the owner's own words.
 	Assisted bool `json:"assisted,omitzero"`
-	Adapter  `json:"-"`
+	// Seen is the cursor of the files that the client showed when it made the change, so that
+	// the server knows which file or folder a path in it means. Without it, the server takes
+	// the cursor of the revision that the change builds on.
+	Seen    int64 `json:"seen,omitzero"`
+	Adapter `json:"-"`
 }
 
 // Receipt is the outcome of an accepted operation: the entry as it is now.

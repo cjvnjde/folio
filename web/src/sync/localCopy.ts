@@ -5,7 +5,7 @@ import type { Health } from './health'
 import { inTurn } from './inTurn'
 import { keepSame, project } from './model'
 import { putBackTyped, SafetyCopy } from './safetyCopy'
-import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot } from './storage'
+import { bytesKey, namespace, Repository, seen, type Draft, type Queued, type Snapshot } from './storage'
 
 type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
@@ -187,6 +187,7 @@ export class LocalCopy {
       deviceId: this.session.deviceId,
       opId,
       clockOffsetMs: this.data.offset,
+      seen: seen(this.data),
     }
     let op: Queued
     try {

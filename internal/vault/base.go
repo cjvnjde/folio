@@ -18,10 +18,12 @@ func (w *work) base(o Operation, h *item) error {
 		return err
 	}
 	if o.ParentOpID == "" {
-		w.origin, w.baseCursor = known, cursor
-	} else if err = w.parentBase(o, known); err != nil {
+		w.origin = known
+	} else if err = w.parentBase(o, known, &cursor); err != nil {
 		return err
 	}
+	// It can have read the note after it compared the files.
+	w.seen = max(w.seen, cursor)
 	if w.origin != nil {
 		w.b.Base = w.origin.Hash
 	} else {
@@ -39,16 +41,22 @@ func (w *work) base(o Operation, h *item) error {
 
 // parentBase continues from an operation of the same device. When the client
 // continued typing before a receipt arrived, it edited its own submission, NOT
-// the merged result. Known is the last revision it had seen, or nil.
-func (w *work) parentBase(o Operation, known *item) error {
+// the merged result. Known is the last revision it had seen, or nil, and cursor is that of
+// this revision. A client that doesn't say which files it had seen gets the cursor of its
+// operation instead.
+func (w *work) parentBase(o Operation, known *item, cursor *int64) error {
 	var submitted, submittedPath, at, actor string
 	var head, request []byte
-	err := w.s.db.QueryRow(`SELECT r.head,r.cursor,r.edited,r.actor,o.request,o.submitted,o.submitted_path FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.op_id=? AND r.id=? AND o.device=?`, o.ParentOpID, o.EntityID, o.DeviceID).Scan(&head, &w.baseCursor, &at, &actor, &request, &submitted, &submittedPath)
+	var accepted int64
+	err := w.s.db.QueryRow(`SELECT r.head,r.cursor,r.edited,r.actor,o.request,o.submitted,o.submitted_path FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor WHERE o.op_id=? AND r.id=? AND o.device=?`, o.ParentOpID, o.EntityID, o.DeviceID).Scan(&head, &accepted, &at, &actor, &request, &submitted, &submittedPath)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("parent operation not yet received")
 	}
 	if err != nil {
 		return err
+	}
+	if o.Seen == 0 {
+		*cursor = accepted
 	}
 	var parent Operation
 	if err = json.Unmarshal(request, &parent); err != nil {

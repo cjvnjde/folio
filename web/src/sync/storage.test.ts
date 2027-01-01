@@ -208,6 +208,26 @@ it('keeps what the assistant wrote apart from what the owner did, also in anothe
   expect(late).toMatchObject({ parentOpId: own.opId, assisted: true })
 })
 
+// A link in its text can be from before the device heard of a renamed file.
+it.each([true, false])(
+  'keeps what the owner saw at the first of many edits (trusted: %s)',
+  async (trusted) => {
+    const repo = new Repository()
+    await repo.start(session('seen', trusted))
+    const first = await repo.append({ ...edit, seen: 5 })
+    const draft = { ...edit, parentOpId: first.opId, baseText: undefined }
+    const second = await repo.append({ ...draft, opId: 'op-2', seen: 9 }, undefined, first)
+    expect(second).toMatchObject({ opId: 'op-2', seen: 5 })
+    // This tab doesn't know that the edit before was replaced.
+    expect(await repo.append({ ...draft, opId: 'op-3', seen: 9 }, undefined, first)).toMatchObject({
+      seen: 5,
+    })
+    expect(await repo.append({ ...draft, opId: 'op-4', parentOpId: undefined, seen: 9 })).toMatchObject({
+      seen: 9,
+    })
+  },
+)
+
 it('does not touch an edit that an older version of the app has queued', async () => {
   const s = session('older')
   const repo = new Repository()

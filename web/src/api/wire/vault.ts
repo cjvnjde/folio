@@ -220,6 +220,12 @@ export interface Operation {
    * taken for the owner's own words.
    */
   assisted?: boolean
+  /**
+   * Seen is the cursor of the files that the client showed when it made the change, so that
+   * the server knows which file or folder a path in it means. Without it, the server takes
+   * the cursor of the revision that the change builds on.
+   */
+  seen?: number /* int64 */
 }
 /**
  * Receipt is the outcome of an accepted operation: the entry as it is now.

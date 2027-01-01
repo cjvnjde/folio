@@ -3,7 +3,7 @@ import { readStoredJSON, store, storedKeys } from '../lib/storage'
 import { encode } from '../lib/text'
 import { validateText } from '../vault/validation'
 import { sha256 } from '../lib/sha256'
-import { namespace, type Draft, type Repository } from './storage'
+import { namespace, seen, type Draft, type Repository, type Snapshot } from './storage'
 
 /** A change that is on its way into IndexedDB, or that waits in a field which stays open. */
 export type Unstored = Omit<Draft, 'deviceId' | 'clockOffsetMs' | 'file'> & {
@@ -36,13 +36,13 @@ export class SafetyCopy {
   }
 }
 
-async function putBack({ content, ...change }: Unstored, session: Session, repo: Repository, offset: number) {
+async function putBack({ content, ...change }: Unstored, session: Session, repo: Repository, head: Snapshot) {
   try {
     if (change.text !== undefined) validateText(change.text)
   } catch {
     return // The server would never take it.
   }
-  const draft: Draft = { ...change, deviceId: session.deviceId, clockOffsetMs: offset }
+  const draft: Draft = { ...change, deviceId: session.deviceId, clockOffsetMs: head.offset, seen: seen(head) }
   let blob: Blob | undefined
   if (content) {
     blob = encode(content.text, content.marked)
@@ -61,9 +61,9 @@ export async function putBackTyped(session: Session, repo: Repository) {
   for (const key of session.trusted ? storedKeys(start(session)) : []) {
     const take = async () => {
       const changes = readStoredJSON(key)
-      const { offset } = await repo.snapshot()
+      const head = await repo.snapshot()
       if (Array.isArray(changes))
-        for (const change of changes as Unstored[]) await putBack(change, session, repo, offset)
+        for (const change of changes as Unstored[]) await putBack(change, session, repo, head)
       store(key, null)
     }
     // A tab that is only out of sight stores it by itself.

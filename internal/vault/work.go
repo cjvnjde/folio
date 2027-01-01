@@ -18,7 +18,7 @@ type work struct {
 
 	// What the client knew when it made the change. See base.
 	origin      *item
-	baseCursor  int64
+	seen        int64 // the cursor of the paths that it knew, or 0
 	parentStamp merge.Stamp
 
 	summary     map[string]string  // by entry: what a merge decided, for people
@@ -39,6 +39,7 @@ func (s *Store) begin(o Operation, digest string) *work {
 		s:           s,
 		heads:       maps.Clone(s.items),
 		b:           b,
+		seen:        max(0, o.Seen),
 		stamp:       merge.Stamp{At: at, Device: o.DeviceID, Seq: o.DeviceSequence},
 		summary:     map[string]string{},
 		alternative: map[string]string{},

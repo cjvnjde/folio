@@ -27,16 +27,19 @@ func (w *work) folder(p string) (string, error) {
 		}
 	}
 	// The destination itself may have moved while this device was offline.
-	// Resolve its stable identity from the path visible at the submitted base;
-	// doing so also exposes concurrent A-into-B / B-into-A cycles to layout.
+	// Resolve its stable identity from the path that the device saw; doing so
+	// also exposes concurrent A-into-B / B-into-A cycles to layout.
 	// A strict change names the folders as they are now, so a folder that had
-	// this name before is another one.
-	if !w.b.Op.Strict && w.baseCursor > 0 && w.baseCursor < w.s.cursor {
+	// this name before is another one. So does a device that moved it away itself.
+	if !w.b.Op.Strict && w.seen > 0 && w.seen < w.s.cursor {
 		var id string
 		err := w.s.db.QueryRow(`SELECT min(id) FROM vault_paths AS p
- 			WHERE path=? AND NOT EXISTS (
- 				SELECT 1 FROM vault_paths AS q WHERE q.id=p.id AND q.cursor>p.cursor AND q.cursor<=?
- 			) HAVING count(DISTINCT id)=1`, p, w.baseCursor).Scan(&id)
+ 			WHERE path=?1 AND NOT EXISTS (
+ 				SELECT 1 FROM vault_paths AS q WHERE q.id=p.id AND q.cursor>p.cursor AND q.cursor<=?2
+ 			) AND NOT EXISTS (
+ 				SELECT 1 FROM vault_paths AS q JOIN vault_revisions AS r ON r.cursor=q.cursor
+ 				WHERE q.id=p.id AND q.cursor>max(?2,p.cursor) AND r.actor=?3
+ 			) HAVING count(DISTINCT id)=1`, p, w.seen, w.b.Op.DeviceID).Scan(&id)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return "", err
 		}

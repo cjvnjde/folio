@@ -232,10 +232,9 @@ func (w *work) offlineIndex(h *item) (old *links.Index, source string, err error
 
 // offlinePaths reconstructs what an offline editor could resolve, without
 // retaining a full copy of the path manifest at every revision. It preserves
-// current paths too for files added since that base, particularly just-uploaded
-// attachments.
+// current paths too for files added since, particularly just-uploaded attachments.
 func (w *work) offlinePaths() (map[string]string, error) {
-	return w.pathsAt(w.baseCursor, maps.Clone(w.s.index.paths))
+	return w.pathsAt(w.seen, maps.Clone(w.s.index.paths))
 }
 
 // dropReused leaves out the former path of a file when another one has it now, and the
@@ -261,7 +260,7 @@ func (w *work) dropReused(before map[string]string) error {
 		known := w.b.Op.Strict
 		if !known {
 			err := w.s.db.QueryRow(`SELECT r.actor=? FROM vault_paths p JOIN vault_revisions r ON r.cursor=p.cursor
-				WHERE p.id=? AND p.cursor>? ORDER BY p.cursor DESC LIMIT 1`, w.b.Op.DeviceID, id, w.baseCursor).Scan(&known)
+				WHERE p.id=? AND p.cursor>? ORDER BY p.cursor DESC LIMIT 1`, w.b.Op.DeviceID, id, w.seen).Scan(&known)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
@@ -319,8 +318,9 @@ func (w *work) historyPaths(cursor int64, paths map[string]string) (map[string]s
 
 // uploadsOf lists where a device wanted its files to be since a cursor, and where each
 // one was then. The index device_operations answers the first part by itself, so the
-// operations of other devices, earlier ones and those on notes cost next to nothing:
-// a new note has no base, and looks at everything that its device ever sent.
+// operations of other devices, earlier ones and those on notes cost next to nothing: a
+// new note of a client that doesn't say what it had seen looks at everything that its
+// device ever sent.
 const uploadsOf = `SELECT r.id,o.submitted_path,json_extract(CAST(r.head AS TEXT),'$.path')
 	FROM vault_operations o JOIN vault_revisions r ON o.cursor=r.cursor
 	WHERE o.device=? AND o.cursor>? AND o.submitted_path<>'' AND o.submitted_path NOT LIKE '%.md'
@@ -336,7 +336,7 @@ func (w *work) addUploads(paths map[string]string) error {
 		// get the picture of another.
 		return nil
 	}
-	rows, err := w.s.db.Query(uploadsOf, w.b.Op.DeviceID, w.baseCursor)
+	rows, err := w.s.db.Query(uploadsOf, w.b.Op.DeviceID, w.seen)
 	if err != nil {
 		return err
 	}

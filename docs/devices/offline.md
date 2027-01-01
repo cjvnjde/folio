@@ -41,7 +41,7 @@ Folio sends waiting changes by itself while it is open. If you close it before, 
 
 ## Two devices, one note
 
-You can change the same note on two devices, even offline. Folio looks at what each of them changed and puts both together, also within a sentence. You see no conflict files and no questions.
+You can change the same note on two devices, even offline. Folio looks at what each of them changed and puts both together, also within a sentence. You see no conflict files and no questions. If you renamed a file or folder on one device, links and new files from the other one still find it.
 
 If both changed the same words, the later change wins. The other one stays in the [version history](../organize/version-history.md#when-two-devices-changed-the-same-words).
 

@@ -576,6 +576,30 @@ it('asks for a missing file at once when the owner syncs', async () => {
   await vi.waitFor(() => expect(client.snapshot().status).toBe('Synced'), { interval: 5, timeout: 500 })
 })
 
+// The server needs it to know which file a link or a folder means.
+it('says with a change what the device had seen of the files', async () => {
+  const server = new FakeServer(session('seen'), { 'Plan.md': 'one' })
+  const client = open(server.session)
+  await status(client, 'Synced')
+  let away = true
+  server.intercept = () => {
+    if (away) throw new TypeError('Connection lost')
+    return undefined
+  }
+  server.write('Budget.md', 'one', 'Plan.md')
+  await client.snapshot().create('New.md', 'note', '[[Plan]]')
+  await client.snapshot().upload(new File(['bytes'], 'a.png'), '')
+  away = false
+  await client.snapshot().sync()
+  await client.snapshot().create('Later.md', 'note', '[[Budget]]')
+  await client.snapshot().sync()
+  expect(server.stored.map(({ path, seen }) => [path, seen])).toEqual([
+    ['New.md', 1],
+    ['a.png', 1],
+    ['Later.md', server.cursor - 1],
+  ])
+})
+
 it('shows how far an interrupted sync got', async () => {
   const server = new FakeServer(session('interrupted'))
   const client = open(server.session)

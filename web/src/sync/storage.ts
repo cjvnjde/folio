@@ -129,12 +129,17 @@ function pinned(entry: Entry, folders: string[]) {
  */
 export const bytesKey = (op: Draft) => (op.file ? op.opId : op.entityId)
 
-// What a change builds on.
-type Start = Pick<Draft, 'baseRevision' | 'parentOpId' | 'baseText'>
-const start = ({ baseRevision, parentOpId, baseText }: Draft): Start => ({
+/** What a change says about the files that the owner saw when they made it. Nothing before the first sync. */
+export const seen = ({ cursor }: Catalog) => (cursor > 0 ? cursor : undefined)
+
+// What a change builds on. Its paths mean the files as they were when the first of the edits
+// that it stands for was made.
+type Start = Pick<Draft, 'baseRevision' | 'parentOpId' | 'baseText' | 'seen'>
+const start = ({ baseRevision, parentOpId, baseText, seen }: Draft): Start => ({
   baseRevision,
   parentOpId,
   baseText,
+  seen,
 })
 
 /** What only this device knows about changes to notes and files. It is no part of the operations. */
@@ -181,7 +186,7 @@ function onto(draft: Draft, queue: Draft[], { replaced }: Edits): Draft {
 function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: Edits) {
   const old = before && replaceable(before, draft, queue, edits) ? before : undefined
   const op = old ? { ...draft, ...start(old) } : onto(draft, queue, edits)
-  const { baseRevision, parentOpId, assisted } = op
+  const { baseRevision, parentOpId, seen, assisted } = op
   const next: Edits = {
     // A version of a file has its own mark for this, see `claim`.
     unsent:
@@ -189,7 +194,7 @@ function place(draft: Draft, before: Queued | undefined, queue: Draft[], edits: 
     replaced: old
       ? [
           ...edits.replaced.slice(-49),
-          { opId: old.opId, by: op.opId, on: { baseRevision, parentOpId }, assisted },
+          { opId: old.opId, by: op.opId, on: { baseRevision, parentOpId, seen }, assisted },
         ]
       : edits.replaced,
     stored: op.kind === 'edit' || op.file ? [...(edits.stored ?? []).slice(-49), op.opId] : edits.stored,

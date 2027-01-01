@@ -120,7 +120,7 @@ type Operation = {
   kind: 'create' | 'edit' | 'move' | 'trash' | 'restore' | 'thread' | 'asset'
   baseRevision: number; editedAt: string; clockOffsetMs?: number; parentOpId?: string
   fileKind?: Entry['kind']; path?: string; text?: string; baseText?: string
-  thread?: Thread; editMessageId?: string; deleteThread?: boolean; restoreRevision?: number; assisted?: boolean
+  thread?: Thread; editMessageId?: string; deleteThread?: boolean; restoreRevision?: number; assisted?: boolean; seen?: number
 }
 ```
 
@@ -129,6 +129,7 @@ This is the shape to send, not a guarantee that the decoder requires every field
 - Allocate a globally unique `opId` per intent (nonempty, at most 512 bytes, not prefixed `implicit:`). Use IDs matching `^[A-Za-z0-9_-]{1,128}$` for `entityId` and thread IDs. A random UUID works for all three. Use a fresh entity ID for each new item, even when reusing a trashed name.
 - Send the session `deviceId` or omit it to let the server fill it. A different nonempty value is rejected. Assign increasing `deviceSequence` values in local edit order. Sequence is a merge input, not the retry key. Use the actual edit time, not the reconnect time. `clockOffsetMs` is server minus device time; the browser estimates it from `serverTime` minus the request midpoint. Offsets beyond ±24 hours are ignored; times more than a minute ahead are reset to receipt time.
 - `baseRevision` and `restoreRevision` are nonnegative. Use the revision actually edited. For unsynced successors, `parentOpId` takes precedence and refers to the same device and entity's already submitted operation, **as submitted**, not its merged result. Send parents first. Optional `baseText` must match a known base exactly. It does not establish a trusted revision if the server lacks one. Without a trusted base, edits can be decided as whole versions by edit time.
+- Send `seen`, the `cursor` of the files that the client showed when the owner made the change. The server then knows which file or folder a path means that was renamed since, in a link as well as in `path`. Without it, the server uses the cursor of `baseRevision`, and a link in a new note to a renamed file stays dead. Keep the value when you send an operation again.
 - Set `assisted` when the assistant proposed the change. The revision then has the source `assistant` instead of `browser`, and a [scheduled task](ai-protocol.md#scheduled-tasks) that it changes waits for the owner.
 - Vault paths are UTF-8 relative paths with `/` separators, at most 4,095 bytes total and 255 bytes per component. No empty or dot-prefixed components, backslashes, colons or control characters. A URL-decoded component must not start with a dot or contain a slash or backslash. Send literal names in JSON, not URL-encoded paths. Notes require a `.md` extension (case insensitive); assets cannot have it. Note text and base text must be valid UTF-8 without NUL, each at most 4 MiB; the merged result must also fit.
 
