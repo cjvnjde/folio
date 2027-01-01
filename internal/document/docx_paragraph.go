@@ -15,14 +15,10 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 		return nil, ErrTooLarge
 	}
 	var (
-		styleID    string
-		outlineLvl int
-		hasNumPr   bool
-		numID      string
-		ilvl       int
-		inline     lineText
-		extras     []docxBlock // text boxes inside drawings
-		drawn      Picture     // what a drawing says about its picture before that comes
+		props  paragraphProps
+		inline lineText
+		extras []docxBlock // text boxes inside drawings
+		drawn  Picture     // what a drawing says about its picture before that comes
 	)
 	if s.album != nil {
 		inline.look = &bytes.Buffer{}
@@ -60,7 +56,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 			case xml.StartElement:
 				switch v.Name.Local {
 				case "pPr":
-					if err := readPPr(dec, &styleID, &outlineLvl, &hasNumPr, &numID, &ilvl); err != nil {
+					if err := props.read(dec); err != nil {
 						return err
 					}
 				case "del", "moveFrom", "instrText", "fldData", "delText", "bookmarkStart", "bookmarkEnd", "proofErr":
@@ -200,11 +196,12 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 	var out []docxBlock
 	text := strings.TrimSpace(inline.String())
 	if text != "" {
-		style, ok := s.styles[styleID]
+		style, ok := s.styles[props.styleID]
 		if !ok {
-			style.heading = headingLevelFromName(styleID)
+			style.heading = headingLevelFromName(props.styleID)
 		}
-		heading := cmp.Or(outlineLvl, style.heading)
+		heading := cmp.Or(props.heading, style.heading)
+		numID, ilvl := props.numID, props.ilvl
 		if numID == "" {
 			numID, ilvl = style.numID, cmp.Or(ilvl, style.ilvl)
 		}
@@ -214,7 +211,7 @@ func (s *docxState) readParagraph(dec *xml.Decoder, depth int) ([]docxBlock, err
 			singleLine := strings.Join(strings.Fields(text), " ")
 			block.text = strings.Repeat("#", heading) + " " + singleLine
 			block.look.html = fmt.Sprintf("<h%d>%s</h%d>", heading, inline.html(), heading)
-		case (hasNumPr || numID != "") && numID != "0":
+		case (props.isPoint || numID != "") && numID != "0":
 			indent := strings.Repeat("  ", min(max(ilvl, 0), 6))
 			marker := "- "
 			if lvls, ok := s.numbering[numID]; ok && lvls[ilvl] {
@@ -318,23 +315,32 @@ func readRPr(dec *xml.Decoder) (format marks, err error) {
 	return format, err
 }
 
-func readPPr(dec *xml.Decoder, styleID *string, outlineLvl *int, hasNumPr *bool, numID *string, ilvl *int) error {
+// paragraphProps are what a paragraph says about itself. The rest comes from its style.
+type paragraphProps struct {
+	styleID string
+	heading int // 1..6, or 0
+	isPoint bool
+	numID   string // of its list
+	ilvl    int
+}
+
+func (p *paragraphProps) read(dec *xml.Decoder) error {
 	return readProperties(dec, func(name, value string) {
 		switch name {
 		case "pStyle":
-			*styleID = value
+			p.styleID = value
 		case "outlineLvl":
 			if n, err := strconv.Atoi(value); err == nil && n >= 0 && n <= 5 {
-				*outlineLvl = n + 1
+				p.heading = n + 1
 			}
 		case "numPr":
-			*hasNumPr = true
+			p.isPoint = true
 		case "ilvl":
 			if n, err := strconv.Atoi(value); err == nil {
-				*ilvl = n
+				p.ilvl = n
 			}
 		case "numId":
-			*numID = value
+			p.numID = value
 		}
 	})
 }
