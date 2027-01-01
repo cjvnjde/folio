@@ -57,16 +57,8 @@ func (s *Service) stillAgreed(id string) bool {
 	}
 	t, ok := templates.TaskIn(doc.Path, doc.Text)
 	if ok {
-		if own, err := s.ownProjects(t, s.projectsOf(t), a.Projects); err != nil || !own {
+		if pause, err := s.changedByOthers(t, s.followedBy(t), a.followedNotes); err != nil || pause != "" {
 			return false
-		}
-		if own, err := s.ownSkills(s.skillsOf(), a.Skills); err != nil || !own {
-			return false
-		}
-		if note := s.noteOfTask(t); note.Words != a.Note.Words {
-			if own, err := s.ownNote(note, a.Note); err != nil || !own {
-				return false
-			}
 		}
 	}
 	if ok && t.Terms() == a.Terms {

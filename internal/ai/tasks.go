@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -27,6 +26,7 @@ import (
 // runs that start without a message of the owner.
 //
 //   - tasks.go knows which tasks there are and what the owner agreed to
+//   - task_follows.go knows which other notes a task follows, and who changed them
 //   - task_run.go starts them at their time and keeps the results
 //   - task_changes.go lets a run change its page or folder, and nothing else
 //
@@ -49,13 +49,7 @@ type agreement struct {
 	// to which nobody else changed them.
 	Terms    string `json:"terms"`
 	Revision int64  `json:"revision"`
-	// Projects are the project notes that the task follows, by ID, with the version up to
-	// which nobody else changed them.
-	Projects map[string]int64 `json:"projects,omitempty"`
-	// Skills are the skill notes in Skills/ up to whose versions nobody else changed them.
-	Skills map[string]int64 `json:"skills,omitempty"`
-	// Note is the page that the task writes to, with the instructions in it.
-	Note     agreedNote   `json:"note,omitzero"`
+	followedNotes
 	Schedule string       `json:"schedule"`
 	Allow    []ServerTool `json:"allow,omitempty"`
 	// Handled is the time up to which nothing is left to run.
@@ -248,13 +242,11 @@ func (s *Service) targetOf(t templates.Task) (target, error) {
 // agreed tells whether the owner agrees to a task as it is now, or else why it has to wait.
 // It brings the agreement up to date with what they changed themselves.
 func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (TaskPause, error) {
-	terms, projects, skills := t.Terms(), s.projectsOf(t), s.skillsOf()
-	same, sameSkills, note := maps.Equal(projects, a.Projects), maps.Equal(skills, a.Skills), s.noteOfTask(t)
-	sameWords := note.Words == a.Note.Words
-	if sameWords {
-		a.Note = note // Saved with the next change of the agreement. The task itself writes there.
+	terms, follows := t.Terms(), s.followedBy(t)
+	if follows.Note.Words == a.Note.Words {
+		a.Note = follows.Note // Saved with the next change of the agreement. The task itself writes there.
 	}
-	if terms == a.Terms && doc.Revision == a.Revision && same && sameSkills && sameWords {
+	if terms == a.Terms && doc.Revision == a.Revision && follows.same(a.followedNotes) {
 		return "", nil
 	}
 	if terms != a.Terms {
@@ -262,22 +254,10 @@ func (s *Service) agreed(t templates.Task, doc vault.Document, a *agreement) (Ta
 			return TaskPauseChanged, err
 		}
 	}
-	if !same {
-		if own, err := s.ownProjects(t, projects, a.Projects); err != nil || !own {
-			return TaskPauseProject, err
-		}
+	if pause, err := s.changedByOthers(t, follows, a.followedNotes); err != nil || pause != "" {
+		return pause, err
 	}
-	if !sameSkills {
-		if own, err := s.ownSkills(skills, a.Skills); err != nil || !own {
-			return TaskPauseSkill, err
-		}
-	}
-	if !sameWords {
-		if own, err := s.ownNote(note, a.Note); err != nil || !own {
-			return TaskPauseNote, err
-		}
-	}
-	a.Terms, a.Revision, a.Projects, a.Skills, a.Note = terms, doc.Revision, projects, skills, note
+	a.Terms, a.Revision, a.followedNotes = terms, doc.Revision, follows
 	if t.Schedule != a.Schedule {
 		// The new times count from when they were written, not those before.
 		a.Schedule, a.Handled = t.Schedule, doc.EditedAt
@@ -296,174 +276,6 @@ func (s *Service) ownerChanged(id string, since int64) (bool, error) {
 		}
 		return t.Terms()
 	})
-}
-
-// onlyBy tells whether all changes of what counts in a note since a revision have one of
-// these sources. Since 0, the note itself has to be from there too.
-func (s *Service) onlyBy(from func(vault.Source) bool, id string, since int64, counts func(vault.Revision) string) (bool, error) {
-	var after vault.Revision
-	for before := int64(0); ; before = after.Revision {
-		page, err := s.docs.History(id, before, 0)
-		if err != nil {
-			return false, err
-		}
-		if len(page) == 0 {
-			return since == 0 && after.Revision == 1 && (from(after.Source) || counts(after) == ""), nil
-		}
-		for _, r := range page {
-			if after.Revision > 0 && !from(after.Source) && counts(after) != counts(r) {
-				return false, nil
-			}
-			if r.Revision <= since {
-				return r.Revision == since, nil
-			}
-			after = r
-		}
-	}
-}
-
-// projectsOf are the project notes that a task follows, with their versions.
-func (s *Service) projectsOf(t templates.Task) map[string]int64 {
-	tree, _ := s.docs.Tree()
-	found := map[string]int64{}
-	for _, e := range templates.Projects(tree, t.Writes) {
-		found[e.ID] = e.Revision
-	}
-	return found
-}
-
-// ownProjects tells whether the owner made all changes of the project notes of a task since
-// some versions, also with the assistant unless it has to ask first. A run follows these
-// notes like its own text.
-func (s *Service) ownProjects(t templates.Task, now, since map[string]int64) (bool, error) {
-	own, err := s.ownSources()
-	if err != nil {
-		return false, err
-	}
-	all := maps.Clone(since)
-	if all == nil {
-		all = map[string]int64{}
-	}
-	for id := range now {
-		all[id] = since[id]
-	}
-	for id, revision := range all {
-		if now[id] == revision {
-			continue
-		}
-		ok, err := s.onlyBy(own, id, revision, func(r vault.Revision) string {
-			if len(templates.Projects([]vault.Entry{r.Entry}, t.Writes)) == 0 {
-				return ""
-			}
-			return strings.TrimSpace(r.Text)
-		})
-		if errors.Is(err, vault.ErrNotFound) {
-			return false, nil // Deleted for good, so nobody knows by whom.
-		}
-		if err != nil || !ok {
-			return false, err
-		}
-	}
-	return true, nil
-}
-
-// skillsOf are all live notes in Skills/ with their revisions.
-func (s *Service) skillsOf() map[string]int64 {
-	tree, _ := s.docs.Tree()
-	found := map[string]int64{}
-	for _, e := range tree {
-		if e.Kind == vault.KindNote && !e.Deleted && templates.IsSkill(e.Path) {
-			found[e.ID] = e.Revision
-		}
-	}
-	return found
-}
-
-// ownSkills tells whether the owner made all changes to skill notes since some versions.
-func (s *Service) ownSkills(now, since map[string]int64) (bool, error) {
-	own, err := s.ownSources()
-	if err != nil {
-		return false, err
-	}
-	all := maps.Clone(since)
-	if all == nil {
-		all = map[string]int64{}
-	}
-	for id := range now {
-		all[id] = since[id]
-	}
-	for id, revision := range all {
-		if now[id] == revision {
-			continue
-		}
-		ok, err := s.onlyBy(own, id, revision, func(r vault.Revision) string {
-			if r.Deleted || !templates.IsSkill(r.Path) {
-				return ""
-			}
-			return strings.TrimSpace(r.Text)
-		})
-		if errors.Is(err, vault.ErrNotFound) {
-			return false, nil
-		}
-		if err != nil || !ok {
-			return false, err
-		}
-	}
-	return true, nil
-}
-
-// ownSources tells which changes of what a task follows count as those of the owner.
-func (s *Service) ownSources() (func(vault.Source) bool, error) {
-	owner, err := s.personal(context.Background())
-	return func(source vault.Source) bool {
-		return source == vault.SourceBrowser || source == vault.SourceAssistant && !owner.AskFirst
-	}, err
-}
-
-// agreedNote is a page that a task writes to, at the version up to which nobody else
-// changed the instructions in it.
-type agreedNote struct {
-	ID       string `json:"id"`
-	Revision int64  `json:"revision"`
-	// Words is a hash of the instructions, or empty without any.
-	Words string `json:"words,omitempty"`
-}
-
-// noteOfTask is the page that a task writes to, if there is one.
-func (s *Service) noteOfTask(t templates.Task) agreedNote {
-	e, ok := tools.At(s.docs, t.Writes)
-	if !ok || !t.IsPage() || e.Kind != vault.KindNote {
-		return agreedNote{}
-	}
-	doc, err := s.docs.Read(e.ID)
-	if err != nil {
-		return agreedNote{}
-	}
-	return agreedNote{doc.ID, doc.Revision, wordsIn(doc.Text)}
-}
-
-func wordsIn(text string) string {
-	words, _ := templates.Instructions(text)
-	if words == "" {
-		return ""
-	}
-	return hashOf(words)
-}
-
-// ownNote tells the same as ownProjects for the instructions in the page of a task. When
-// that is another page by now, all of its versions count.
-func (s *Service) ownNote(now, since agreedNote) (bool, error) {
-	if now.ID == "" {
-		return true, nil // The page is gone, and its instructions with it.
-	}
-	own, err := s.ownSources()
-	if err != nil {
-		return false, err
-	}
-	if now.ID != since.ID {
-		since.Revision = 0
-	}
-	return s.onlyBy(own, now.ID, since.Revision, func(r vault.Revision) string { return wordsIn(r.Text) })
 }
 
 // describe is a task as the app shows it. Call it with mu held.
@@ -617,7 +429,7 @@ func (s *Service) agree(id string, q TaskSwitch, a *agreement) error {
 		a.Allow = append(a.Allow, ServerTool{Server: tool.Server, Tool: tool.Tool})
 	}
 	a.On, a.Paused, a.Failures = true, "", 0
-	a.Terms, a.Revision, a.Projects, a.Skills, a.Note = t.Terms(), doc.Revision, s.projectsOf(t), s.skillsOf(), s.noteOfTask(t)
+	a.Terms, a.Revision, a.followedNotes = t.Terms(), doc.Revision, s.followedBy(t)
 	a.Schedule, a.Handled = t.Schedule, s.tasks.now()
 	return nil
 }
