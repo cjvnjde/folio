@@ -51,6 +51,10 @@ export const typesWithAlt = (event: KeyPress, mac = onMac) =>
   event.key.length === 1 &&
   (event.getModifierState('AltGraph') || (mac && event.altKey && !event.metaKey && !event.ctrlKey))
 
+/** Whether the key types a character, so that a text can begin with it. */
+export const typesText = (event: KeyPress, mac = onMac) =>
+  event.key.length === 1 && (!(event.metaKey || event.ctrlKey || event.altKey) || typesWithAlt(event, mac))
+
 /**
  * The names of the pressed keys, such as "Mod-Shift-z", the most exact one first. What a key
  * types changes with Shift, Alt and the keyboard, so its place counts as well: Shift with 7

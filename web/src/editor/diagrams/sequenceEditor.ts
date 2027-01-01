@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { createElement } from 'react'
 import { forInputMethod } from '../../ui/inputMethod'
-import { shortcutLetter } from '../../ui/shortcuts'
+import { shortcutLetter, typesText } from '../../ui/shortcuts'
 import { byHand, CanvasEditor, pointIn, type CanvasState } from './canvasEditor'
 import { drawSequence, keepDiagram } from '../render/compile'
 import { OnlyCode } from './diagramCode'
@@ -511,8 +511,7 @@ export class SequenceEditor extends CanvasEditor<SequenceState> {
     else if (key === 'Enter' || key === 'F2') this.type(picked)
     else if (key === 'Delete' || key === 'Backspace') void this.remove()
     else if (key.startsWith('Arrow') && !mod && !event.altKey) void this.nudge(key.slice(5))
-    else if (key.length === 1 && key !== ' ' && !mod && !event.altKey && !more.size)
-      this.type({ ...picked, typed: key })
+    else if (typesText(event) && key !== ' ' && !more.size) this.type({ ...picked, typed: key })
     else return
     event.preventDefault()
     event.stopPropagation()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { keys, pressed, shortcutLetter, type KeyPress } from './shortcuts'
+import { keys, pressed, shortcutLetter, typesText, type KeyPress } from './shortcuts'
 
 describe('shortcut labels', () => {
   it('follow the conventions of each system', () => {
@@ -70,6 +70,14 @@ describe('the names of pressed keys', () => {
     expect(pressed(press('Dead', 78, 'Meta Alt'), true)).toEqual(['Mod-Alt-n'])
     expect(pressed(press('µ', 77, 'Alt'), true)).toEqual(['Alt-µ'])
     expect(pressed(press('µ', 77, 'Ctrl Alt AltGraph'), false)).toEqual(['Mod-Alt-µ'])
+  })
+
+  it('tell a character from a shortcut, also one that needs Option or AltGr', () => {
+    const types = (mac: boolean, ...of: Parameters<typeof press>) => typesText(press(...of), mac)
+    expect([types(true, 'a', 65), types(false, 'A', 65, 'Shift')]).toEqual([true, true])
+    expect([types(true, '@', 76, 'Alt'), types(false, '@', 81, 'Ctrl Alt AltGraph')]).toEqual([true, true])
+    expect([types(true, 'µ', 77, 'Meta Alt'), types(false, 'm', 77, 'Alt')]).toEqual([false, false])
+    expect([types(false, 'k', 75, 'Ctrl'), types(false, 'Enter', 13)]).toEqual([false, false])
   })
 
   it('go by the place of the key on a keyboard with another alphabet', () => {

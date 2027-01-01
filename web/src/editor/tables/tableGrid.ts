@@ -3,6 +3,7 @@ import type { StateEffect, Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { commandsFor } from '../../ui/commands'
 import { forInputMethod } from '../../ui/inputMethod'
+import { typesText } from '../../ui/shortcuts'
 import { iconButton } from '../parts/blockTools'
 import { cellEditor, clicked, type CellEditor } from './cellEditor'
 import { primeTable } from '../render/compile'
@@ -560,7 +561,7 @@ export class TableGrid {
     else if (key === 'ArrowLeft') this.select({ row, col: Math.max(0, col - 1), reveal: true })
     else if (key === 'ArrowRight') this.select({ row, col: Math.min(last.col, col + 1), reveal: true })
     else if (key === 'Backspace' || key === 'Delete') this.select({ row, col }, '')
-    else if (!mod && !event.altKey && key.length === 1) this.select({ row, col, edit: key })
+    else if (typesText(event)) this.select({ row, col, edit: key })
     else return false
     return true
   }

@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { createElement } from 'react'
 import { forInputMethod } from '../../ui/inputMethod'
-import { shortcutLetter } from '../../ui/shortcuts'
+import { shortcutLetter, typesText } from '../../ui/shortcuts'
 import { byHand, CanvasEditor, pointIn, type CanvasState } from './canvasEditor'
 import { drawFlowchart, keepDiagram } from '../render/compile'
 import { DiagramCanvas } from './DiagramCanvas'
@@ -688,8 +688,7 @@ export class DiagramEditor extends CanvasEditor<DiagramState> {
       const [dx, dy] = steps[way],
         far = event.shiftKey ? 32 : 8
       this.nudge([dx * far, dy * far])
-    } else if (key.length === 1 && key !== ' ' && !mod && !event.altKey && !more.size)
-      this.type({ ...picked, typed: key })
+    } else if (typesText(event) && key !== ' ' && !more.size) this.type({ ...picked, typed: key })
     else return
     event.preventDefault()
     event.stopPropagation()

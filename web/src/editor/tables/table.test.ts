@@ -548,6 +548,16 @@ describe('the keyboard', () => {
     expect(view.hasFocus).toBe(true)
   })
 
+  it('begins a cell with a character that needs AltGr', async () => {
+    const { table } = await openTable(plain)
+    click(table().rows[1].cells[0])
+    press(field()!, 'Escape')
+    press(document.activeElement!, 'q', { ctrlKey: true, altKey: true })
+    expect(field()).toBeNull()
+    press(document.activeElement!, '@', { ctrlKey: true, altKey: true, modifierAltGraph: true })
+    expect(value()).toBe('@')
+  })
+
   it('undoes a change of the note from a cell, which stays selected', async () => {
     const { table, text } = await openTable(plain)
     click(table().rows[1].cells[0])
