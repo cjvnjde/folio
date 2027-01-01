@@ -206,8 +206,8 @@ export function useChatPlacement({
     chatBeside,
     /** Whether something else is open in that place. */
     isCovered: (!!side && side !== 'Chat') || (small && (panels.tree || panels.outline)),
-    /** Whether its field is below the note. */
-    isBelow: prefs.ai.enabled && !page && !prefs.chatMinimized && side !== 'Chat',
+    /** Whether its field is below the note. Another file only has the place beside it. */
+    isBelow: prefs.ai.enabled && !page && !prefs.chatMinimized && side !== 'Chat' && item?.kind !== 'asset',
     /** Moves the chat of the note into the panel, or over the note. Not set if it can't. */
     move,
     /** Gives a chat the whole page. A small screen has only the sheet. */

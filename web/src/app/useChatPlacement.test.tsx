@@ -111,6 +111,14 @@ it('has the chat of a note over it, until the owner moves the one of this note t
   expect(stands().side).toBeNull()
 })
 
+it('has no field below a file, which only has the place beside it', async () => {
+  const { does, now } = await workspace(address.a)
+  await does(({ pages }) => pages.open('Paper.pdf'))
+  expect(now()).toMatchObject({ isBelow: false })
+  await does(({ pages }) => pages.open('A.md'))
+  expect(now()).toMatchObject({ isBelow: true })
+})
+
 it('keeps a chat at the right once a page was opened from it, with a row of these pages', async () => {
   const { assistant, does, now, stands } = await workspace(address.chat)
   expect(stands()).toEqual({ own: 'alone', side: null })
