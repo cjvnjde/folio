@@ -390,3 +390,58 @@ func decode(t *testing.T, data []byte, v any) {
 		t.Fatal(err, string(data))
 	}
 }
+
+// The text of the page that is open is in the request, whatever the chat belongs to.
+func TestARunGoesWithThePageThatWasOpen(t *testing.T) {
+	const words = "only on this page"
+	gone := func(t *testing.T, store *vault.Store) {
+		if err := trash(store, "Page-md"); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.ClearTrash(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := func(chatOf string) RunRequest {
+		q := snapshot("open", words)
+		q.DocumentID, q.PageID, q.ConversationID = chatOf, "Page-md", "chat"
+		return q
+	}
+	for name, chatOf := range map[string]string{"another note": "main", "no note": ""} {
+		t.Run("failed in a chat of "+name, func(t *testing.T) {
+			s, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+				http.Error(w, `{"error":{"message":"bad request"}}`, 400)
+			})
+			addNotes(t, store, map[string]string{"Page.md": words})
+			left := func() (rows int) {
+				if err := s.db.QueryRow(`SELECT count(*) FROM ai_runs WHERE instr(CAST(request AS TEXT),?)>0`, words).Scan(&rows); err != nil {
+					t.Fatal(err)
+				}
+				return rows
+			}
+			if _, e := runEvents(t, mux, ask(chatOf)); e.Error == "" || left() != 1 {
+				t.Fatalf("%d rows, %+v", left(), e)
+			}
+			if gone(t, store); left() != 0 {
+				t.Error("the text of the page is still there")
+			}
+		})
+		t.Run("working in a chat of "+name, func(t *testing.T) {
+			entered, stopped := make(chan struct{}), make(chan struct{})
+			_, store, mux := fixture(t, func(_ http.ResponseWriter, r *http.Request, _ providerInput) {
+				close(entered)
+				<-r.Context().Done()
+				close(stopped)
+			})
+			addNotes(t, store, map[string]string{"Page.md": words})
+			call(t, mux, "POST", "/api/ai/runs", ask(chatOf), 200)
+			<-entered
+			gone(t, store)
+			select {
+			case <-stopped:
+			case <-time.After(5 * time.Second):
+				t.Error("the run goes on")
+			}
+		})
+	}
+}

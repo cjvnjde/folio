@@ -49,10 +49,13 @@ CREATE TABLE IF NOT EXISTS ai_added (
 CREATE TRIGGER IF NOT EXISTS ai_added_gone AFTER DELETE ON ai_runs BEGIN
  DELETE FROM ai_added WHERE request_id=OLD.request_id;
 END;
--- The request has the text of the note, so it goes with a note that is deleted for good.
-CREATE TRIGGER IF NOT EXISTS ai_runs_purged AFTER INSERT ON vault_purged BEGIN
- DELETE FROM ai_steps WHERE request_id IN (SELECT request_id FROM ai_runs WHERE json_extract(request,'$.documentId')=NEW.id);
- DELETE FROM ai_runs WHERE json_extract(request,'$.documentId')=NEW.id;
+-- The request has the text of the note that is open, so it goes with a note that is deleted
+-- for good. The chat can belong to another note or to none. An older Folio has the trigger
+-- without the page.
+DROP TRIGGER IF EXISTS ai_runs_purged;
+CREATE TRIGGER ai_runs_purged AFTER INSERT ON vault_purged BEGIN
+ DELETE FROM ai_steps WHERE request_id IN (SELECT request_id FROM ai_runs WHERE NEW.id IN (json_extract(request,'$.documentId'),json_extract(request,'$.pageId')));
+ DELETE FROM ai_runs WHERE NEW.id IN (json_extract(request,'$.documentId'),json_extract(request,'$.pageId'));
 END;`
 
 const (

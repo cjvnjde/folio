@@ -182,8 +182,10 @@ func (s *Service) launch(job *work, digest [32]byte, body []byte) error {
 func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	defer s.workers.Done()
 	defer r.cancel(nil)
-	if job.DocumentID != "" {
-		s.workers.Go(func() { s.stopWithout(ctx, r, job.DocumentID) })
+	for _, note := range []string{job.DocumentID, job.PageID} {
+		if note != "" {
+			s.workers.Go(func() { s.stopWithout(ctx, r, note) })
+		}
 	}
 	answered := make(chan bool, 1)
 	if s.untitled(job) {
@@ -244,8 +246,9 @@ func (s *Service) execute(ctx context.Context, r *run, job *work, body []byte) {
 	s.tell(ctx, r, number, s.answerNotice(job, final))
 }
 
-// stopWithout stops a run when its note is deleted for good. Nobody could see it any more,
-// answer its questions or stop it.
+// stopWithout stops a run when its note, or the one that was open, is deleted for good. The
+// run has the text of it, and nobody could see one of its own note any more, answer its
+// questions or stop it.
 func (s *Service) stopWithout(ctx context.Context, r *run, note string) {
 	changes, end := s.changed()
 	defer end()
