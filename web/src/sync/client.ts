@@ -431,7 +431,9 @@ export class Client {
   }
 
   // Another tab stored something.
-  private adopt = () => {
+  private adopt = (news: boolean) => {
+    // The server is back. By itself, this tab can wait up to a minute before it asks again.
+    if (news && !this.health.online) this.scheduler.attempt()
     void this.copy
       .order(() => this.reload())
       .then(() => {

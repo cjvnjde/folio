@@ -10,13 +10,17 @@ import { bytesKey, namespace, Repository, type Draft, type Queued, type Snapshot
 type Intent = Omit<Draft, 'opId' | 'deviceId' | 'editedAt' | 'clockOffsetMs'>
 
 /** What the tabs of one vault tell each other: something is stored, or all of it is gone. */
+/**
+ * What a tab tells the others: it has something new from the server, it stored a change, or the
+ * owner removed the vault from this device.
+ */
 type Message = 'head' | 'write' | 'forget'
 
 interface Events {
   /** What this device had from the last visit is here. */
   loaded: () => void
-  /** Another tab stored something. */
-  elsewhere: () => void
+  /** Another tab stored something, which can be news from the server. */
+  elsewhere: (news: boolean) => void
   /** Another tab removed the vault from this device. */
   forgotten: () => void
   /** A change waits to be sent. */
@@ -58,7 +62,7 @@ export class LocalCopy {
     if (!this.session.trusted || typeof BroadcastChannel === 'undefined') return
     this.channel = new BroadcastChannel(namespace(this.session))
     this.channel.onmessage = ({ data }: MessageEvent<Message>) => {
-      if (data !== 'forget') return this.events.elsewhere()
+      if (data !== 'forget') return this.events.elsewhere(data === 'head')
       this.forgotten = true
       this.events.forgotten()
     }

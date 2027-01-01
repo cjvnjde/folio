@@ -492,6 +492,28 @@ it('finds what changed right before it began to listen to the connection of anot
   expect(changed).toBe(true)
 })
 
+it('is online again as soon as another tab has something from the server', async () => {
+  const server = new FakeServer(session('two tabs'), { 'A.md': 'one' })
+  const first = open(server.session)
+  await status(first, 'Synced')
+  let away = true
+  server.intercept = () => (away ? Response.json({ error: 'Bad gateway' }, { status: 502 }) : undefined)
+  const second = open(server.session)
+  // Each time that it fails, it waits longer before it asks again.
+  for (let tries = 0; tries < 6; tries++)
+    await second
+      .snapshot()
+      .sync()
+      .catch(() => {})
+  expect(second.snapshot().status).toBe('Offline')
+
+  away = false
+  server.write('A.md', 'two')
+  await first.snapshot().sync()
+  await status(second, 'Synced')
+  expect(second.snapshot().entries[0].revision).toBe(2)
+})
+
 it('answers an agent that asks for a canvas while the page can draw one', async () => {
   vi.stubGlobal('EventSource', FakeEvents)
   FakeEvents.opened = []
