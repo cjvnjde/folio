@@ -577,6 +577,13 @@ func (s *Service) switchTask(w http.ResponseWriter, r *http.Request) {
 		if stop := s.tasks.running[id]; stop != nil {
 			stop()
 		}
+		// What an answer changed in it can still be on its way here. It must not turn it on again.
+		if e, ok := s.docs.Lookup(id); ok {
+			if _, err := s.db.Exec(`DELETE FROM ai_tasks_made WHERE path=?`, e.Path); err != nil {
+				refuse(w, errTasks)
+				return
+			}
+		}
 	}
 	if err != nil {
 		refuse(w, err)

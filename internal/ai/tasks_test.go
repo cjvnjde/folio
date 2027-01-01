@@ -923,6 +923,21 @@ func TestTurningATaskOffStopsItsRun(t *testing.T) {
 	}
 }
 
+// The chat changed the schedule, and the browser sends that edit only later.
+func TestATaskThatIsTurnedOffBeforeItsChangeArrivesStaysOff(t *testing.T) {
+	s, store, mux, _ := taskFixture(t, taskText, func(w http.ResponseWriter, _ *http.Request, _ providerInput) {
+		sendTool(w, "1", "patch_note", `{"id":"`+taskID+`","edits":[{"expectedText":"8:00","replacement":"9:00"}],"finalReply":"At 9 now."}`)
+	})
+	turnOn(t, mux)
+	runEvents(t, mux, snapshot("change", "one two"))
+	call(t, mux, "PUT", "/api/ai/tasks/"+taskID, TaskSwitch{}, 200)
+	edit(t, store, vault.SourceAssistant, taskID, strings.Replace(taskText, "8:00", "9:00", 1))
+	due(t, s)
+	if task := seen(t, mux); task.On {
+		t.Errorf("%+v", task)
+	}
+}
+
 func TestATaskInTheTrashIsTurnedOff(t *testing.T) {
 	s, store, mux, now := taskFixture(t, taskText, answers("Done."))
 	turnOn(t, mux)
