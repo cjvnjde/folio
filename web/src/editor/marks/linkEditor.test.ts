@@ -155,6 +155,35 @@ describe('the field for a link', () => {
   })
 })
 
+describe('the field for a link while the note changes on another device', () => {
+  it('stays with what was typed, and makes the link where the words are by then', async () => {
+    const editor = await openField('one ‸two‸ three')
+    type(editor.field, 'a.org')
+    await editor.receive('Zero, one two three\n\nfar away')
+    expect(editor.field.isConnected).toBe(true)
+    expect(editor.host.querySelector('.folio-link-target')!.textContent).toBe('two')
+    await editor.do(() => editor.field.form!.requestSubmit())
+    expect(editor.saved()).toBe('Zero, one [two](https://a.org) three\n\nfar away')
+    await editor.close()
+  })
+
+  it('stays for an address without words', async () => {
+    const editor = await openField('one‸‸')
+    type(editor.field, 'a.org')
+    await editor.receive('Zero, one')
+    await editor.do(() => editor.field.form!.requestSubmit())
+    expect(editor.saved()).toBe('Zero, one[https://a.org](https://a.org)')
+    await editor.close()
+  })
+
+  it('closes when its words changed', async () => {
+    const editor = await openField('one ‸two‸ three')
+    await editor.receive('one 2 three')
+    expect(editor.field.isConnected).toBe(false)
+    await editor.close()
+  })
+})
+
 describe('the actions of a link', () => {
   afterEach(() => vi.restoreAllMocks())
   const shown = (host: HTMLElement) => !!host.querySelector('.folio-link-tools')

@@ -1,7 +1,13 @@
 import { isolateHistory } from '@codemirror/commands'
 import { pasteURLAsLink } from '@codemirror/lang-markdown'
 import { syntaxTree } from '@codemirror/language'
-import { StateEffect, StateField, type EditorState, type TransactionSpec } from '@codemirror/state'
+import {
+  StateEffect,
+  StateField,
+  Transaction,
+  type EditorState,
+  type TransactionSpec,
+} from '@codemirror/state'
 import { Decoration, EditorView, type Tooltip } from '@codemirror/view'
 import { createElement } from 'react'
 import { atWords } from '../../markdown/quotes'
@@ -19,8 +25,21 @@ import { renderNow, unmount } from '../parts/reactWidget'
 import type { Span } from '../text/textChanges'
 import './linkTools.css'
 
-type LinkTooltip = Tooltip & { marked?: Span[] }
+type LinkTooltip = Tooltip & { texts?: (Span & { label: string })[] }
 const marked = Decoration.mark({ class: 'folio-link-target' })
+
+// A change from elsewhere moves the field along, unless it changes the texts that get the link.
+function moved(value: LinkTooltip, { changes, startState, newDoc }: Transaction): LinkTooltip | null {
+  const texts = value.texts?.map((text) => {
+    const from = changes.mapPos(text.from, 1)
+    return { ...text, from, to: Math.max(from, changes.mapPos(text.to, -1)) }
+  })
+  const same = texts?.every(
+    ({ from, to }, i) =>
+      newDoc.sliceString(from, to) === startState.sliceDoc(value.texts![i].from, value.texts![i].to),
+  )
+  return same ? { ...value, pos: changes.mapPos(value.pos), texts } : null
+}
 
 // Keep the same tooltip (and input DOM) as focus moves off the editor.
 export const editLink = StateEffect.define<LinkTooltip | null>()
@@ -28,12 +47,15 @@ export const linkEditor = StateField.define<LinkTooltip | null>({
   create: () => null,
   update(value, tr) {
     for (const effect of tr.effects) if (effect.is(editLink)) return effect.value
+    if (value && tr.docChanged && tr.annotation(Transaction.remote)) return moved(value, tr)
     return tr.docChanged || tr.selection ? null : value
   },
   // The selection moves into the field, so the text it is for stays marked.
   provide: (field) =>
     EditorView.decorations.from(field, (value) =>
-      Decoration.set(value?.marked?.map(({ from, to }) => marked.range(from, to)) ?? []),
+      Decoration.set(
+        value?.texts?.filter(({ from, to }) => from < to).map(({ from, to }) => marked.range(from, to)) ?? [],
+      ),
     ),
 })
 
@@ -150,7 +172,7 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
   const title = link ? titleOf(state, link) : ''
   return {
     pos: Math.min(head, end),
-    marked: texts.filter(({ from, to }) => from < to),
+    texts,
     create(view) {
       const dom = document.createElement('div')
       dom.className = 'folio-link-tools'
@@ -161,13 +183,13 @@ export function linkTools(state: EditorState, links: Links, selected: Span[]): L
           return resolve(target, false, doc.path, entries).length > 0
         })
       function finish(write?: (label: string) => string) {
+        const now = view.state.field(linkEditor)?.texts ?? texts
         const changes =
-          write &&
-          view.state.changes(texts.map(({ from, to, label }) => ({ from, to, insert: write(label) })))
+          write && view.state.changes(now.map(({ from, to, label }) => ({ from, to, insert: write(label) })))
         view.dispatch({
           effects: editLink.of(null),
           changes,
-          selection: changes && { anchor: changes.mapPos(end, 1) },
+          selection: changes && { anchor: changes.mapPos(now.at(-1)!.to, 1) },
           annotations: isolateHistory.of('full'),
           userEvent: 'input.format',
         })
