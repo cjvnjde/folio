@@ -62,7 +62,7 @@
 .paper .fr-body + .fr-body {
   margin-top: 0.65em;
 }
-.paper .fr-body:has(+ .fr-body) > :last-child {
+.paper .fr-body > .fr-body:not(:last-child) > :last-child {
   margin-block-end: 0.65em;
 }
 .paper ::marker {

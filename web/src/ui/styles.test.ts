@@ -39,6 +39,43 @@ it('asks in :has() for nothing that changes all the time', () => {
   expect(report((css) => insideHas(css).filter((selector) => often.test(selector)))).toEqual([])
 })
 
+/** The selectors of a list, without what stands in round brackets. */
+const selectorsOf = (list: string) => {
+  let text = list
+  // A name in :is(…) or :where(…) still says which elements it is about.
+  for (let before = ''; before !== text;) {
+    before = text
+    text = text.replace(/:(?:is|where)\(([^()]*)\)/g, (_, names: string) => names.replace(/[\s,>+~]+/g, ''))
+    text = text.replace(/:(?!is\(|where\()[\w-]+\([^()]*\)/g, (one) => (one.includes(':has') ? ':has' : ''))
+  }
+  return text.split(',').map((selector) => selector.trim())
+}
+
+/** Styles for just any element that is somewhere around a `:has(…)`. */
+const forAnyElement = (css: string) =>
+  [...css.matchAll(/[^{};]*(?=\{)/g)]
+    .flatMap(([list]) => selectorsOf(list))
+    .filter((selector) => {
+      const parts = selector.split(/[\s>+~]+/)
+      const last = parts.pop()!
+      return parts.some((part) => part.includes(':has')) && !/^[a-z]|[.#[]/.test(last)
+    })
+
+it('finds styles for just any element', () => {
+  expect(
+    forAnyElement(
+      '@media print { a:has(b) > * {} } a:not(.b, :has(> [c])) > :last-child, d:has(e) .f {} g:has(h) :where(i, j):first-child {} k:has(l) ::selection {}',
+    ),
+  ).toEqual(['a:has > *', 'a:has > :last-child', 'k:has ::selection'])
+})
+
+// After each small change in the page, such as a new element, the browser then looks at the styles
+// of all elements again. A sheet makes dozens of such changes in each step while it scrolls. Say
+// which elements it is about: a class, or at least their names.
+it('has no styles for just any element after a :has()', () => {
+  expect(report(forAnyElement)).toEqual([])
+})
+
 // Without an element in front, every element of the app has these styles, which makes each change
 // of a style slower.
 it('says where the marks of ::highlight() are', () => {

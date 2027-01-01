@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Plugin } from 'vite'
 import { files, history, notes, recent, words } from '../scripts/screenshots/vault.mjs'
-import { drawingFonts, licenses, release, unused } from './vite.config.ts'
+import { drawingFonts, licenses, quickSheets, release, unused } from './vite.config.ts'
 
 const base = '/folio/demo/'
 const repo = join(import.meta.dirname, '..')
@@ -57,7 +57,7 @@ export default defineConfig({
     'import.meta.env.FOLIO_DEMO': 'true',
     'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
   },
-  plugins: [react(), tailwindcss(), drawingFonts, licenses, unused, sampleVault, frontPage],
+  plugins: [react(), tailwindcss(), drawingFonts, licenses, unused, quickSheets, sampleVault, frontPage],
   worker: { format: 'es' },
   build: {
     // Astro copies what is there to the website.
@@ -65,5 +65,6 @@ export default defineConfig({
     emptyOutDir: true,
     rolldownOptions: { input: join(import.meta.dirname, 'demo.html') },
   },
+  optimizeDeps: { rolldownOptions: { plugins: [quickSheets] } },
   server: { host: '127.0.0.1', fs: { allow: [repo] } },
 })

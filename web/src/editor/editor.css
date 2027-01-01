@@ -956,7 +956,8 @@
 /* One tint covers a block that is selected as a whole (see selectionTint.ts). */
 .folio-text .cm-editor .folio-takes-blocks :is(.folio-taken, .folio-taken *)::selection,
 .folio-text .cm-editor .folio-takes-blocks > [contenteditable='false'] ::selection,
-.folio-text .cm-editor .folio-takes-blocks .folio-inline-rendered:has(> .fr-table) ::selection {
+.folio-text .cm-editor .folio-takes-blocks .folio-inline-rendered > .fr-table::selection,
+.folio-text .cm-editor .folio-takes-blocks .folio-inline-rendered > .fr-table ::selection {
   background: none;
 }
 .folio-tint-layer,

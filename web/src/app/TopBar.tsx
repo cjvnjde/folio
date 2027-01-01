@@ -142,9 +142,9 @@ export function TopBar({
           {menu}
         </ChatNotes>
       ) : (
-        <div className="crumbs">
+        <div className={chat || over ? 'crumbs has-more' : 'crumbs'}>
           {folders.map((name, i) => (
-            <span key={i}>
+            <span key={i} className="folder-crumb">
               <button onClick={() => reveal(folders.slice(0, i + 1).join('/'))}>{name}</button>
               <ChevronRight size={13} />
             </span>

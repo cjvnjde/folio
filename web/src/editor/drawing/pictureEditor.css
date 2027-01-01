@@ -33,7 +33,7 @@
   max-width: none;
   outline: none;
 }
-.fr-frame:has(> .picture-editor) > :not(.picture-editor) {
+.fr-frame:has(> .picture-editor) > :is(.fr-body, .fr-block-tools, .fr-handles) {
   display: none;
 }
 

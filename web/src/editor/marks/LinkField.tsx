@@ -50,6 +50,7 @@ export function LinkField({
         value={target}
         onChange={setTarget}
         find={find}
+        isHidden={hides}
         onChoose={onChoose}
       >
         {(file) => {
@@ -57,7 +58,7 @@ export function LinkField({
           return (
             <>
               <BlockIcon name={icon} size={17} />
-              <span className={hides(file) ? 'is-hidden' : undefined}>{name}</span>
+              <span>{name}</span>
               {folder && <small>{folder}</small>}
             </>
           )

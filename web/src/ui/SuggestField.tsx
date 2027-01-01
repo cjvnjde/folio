@@ -25,6 +25,8 @@ interface Props<T> extends Omit<
   eager?: boolean
   /** Shows a long text in several lines. */
   wraps?: boolean
+  /** Whether it shows as pale, such as a file that the owner hid. */
+  isHidden?: (option: T) => boolean
   /** How one looks. */
   children?: (option: T) => ReactNode
 }
@@ -47,6 +49,7 @@ export function SuggestField<T extends string | { id: string }>({
   best,
   eager,
   wraps,
+  isHidden,
   children = String,
   ...props
 }: Props<T>) {
@@ -117,6 +120,7 @@ export function SuggestField<T extends string | { id: string }>({
                 <Autocomplete.Item
                   key={typeof option === 'string' ? option : option.id}
                   value={option}
+                  className={isHidden?.(option) ? 'file-hidden' : undefined}
                   onClick={() => {
                     setTyped('')
                     onChoose(option, typed)

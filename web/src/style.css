@@ -920,7 +920,7 @@ dialog::backdrop {
   color: var(--fg);
   font-weight: 500;
 }
-.crumbs:has(> :is(.file-over, .chat-crumb)) .file-title {
+.crumbs.has-more .file-title {
   padding-right: 4px;
   color: inherit;
   font-weight: inherit;
@@ -929,17 +929,17 @@ dialog::backdrop {
   width: 24px;
 }
 /* Its own name is the last to get shorter. */
-.crumbs:has(> :is(.file-over, .chat-crumb)) > span {
+.crumbs.has-more > span {
   flex-shrink: 20;
 }
 /* The folders are the first to go. */
 @container bar (max-width: 640px) {
-  .crumbs:has(> :is(.file-over, .chat-crumb)) > span:not(:has(> .file-title)) {
+  .crumbs.has-more > .folder-crumb {
     display: none;
   }
 }
 @container bar (max-width: 1060px) {
-  .topbar:has(.full-row) .crumbs > span:not(:has(> .file-title)) {
+  .topbar:has(.full-row) .folder-crumb {
     display: none;
   }
 }
@@ -1118,8 +1118,7 @@ dialog::backdrop {
   color: var(--muted);
 }
 /* A file that the owner hid, in a list that still offers it. */
-.file-hidden > *,
-.suggestions [role='option']:has(> .is-hidden) > * {
+.file-hidden > * {
   opacity: 0.5;
 }
 .menu :is([role^='menuitem'], [role='option']) {

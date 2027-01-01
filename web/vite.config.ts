@@ -114,6 +114,38 @@ export const unused: Plugin = {
   },
 }
 
+// The sheets of IronCalc put a handle on the page for each row that they draw, and draw the number of
+// the next row right after it. For that, the browser works out the styles of the page again, dozens of
+// times in each step while a sheet scrolls. Here all handles of a step come at once, when its text is
+// drawn.
+const sheetChanges = [
+  [
+    'this.canvas.parentElement?.insertBefore(r, null);',
+    '(this.newHandles ??= document.createDocumentFragment()).append(r);',
+  ],
+  [
+    'this.renderColumnHeaders(i, n.column, r.column, l), e.fillStyle = this.theme.headerCornerBackground',
+    'e.fillStyle = this.theme.headerCornerBackground',
+  ],
+  [
+    'this.renderRowHeaders(a, n, r, f), ',
+    'this.renderRowHeaders(a, n, r, f), this.renderColumnHeaders(i, n.column, r.column, l), this.newHandles && this.canvas.parentElement?.append(this.newHandles), ',
+  ],
+]
+export const quickSheets: Plugin = {
+  name: 'folio-quick-sheets',
+  transform: {
+    filter: { id: /@ironcalc\/workbook\/dist\/ironcalc\.js/ },
+    handler: (code) =>
+      sheetChanges.reduce((changed, [from, to]) => {
+        // An update of the library must not bring the slow way back without a word.
+        if (changed.split(from).length !== 2)
+          throw new Error(`IronCalc has changed. See sheetChanges in vite.config.ts: ${from}`)
+        return changed.replace(from, () => to)
+      }, code),
+  },
+}
+
 export default defineConfig({
   define: {
     'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
@@ -126,6 +158,7 @@ export default defineConfig({
     drawingFonts,
     licenses,
     unused,
+    quickSheets,
     {
       name: 'folio-release',
       generateBundle() {
@@ -203,7 +236,8 @@ export default defineConfig({
   },
   // Not demo.html, whose notes only exist in vite.demo.ts. With it, Vite finds no library ahead
   // and loads the page again for each one that it meets later.
-  optimizeDeps: { entries: ['index.html'] },
+  // The development server puts libraries together without the plugins above.
+  optimizeDeps: { entries: ['index.html'], rolldownOptions: { plugins: [quickSheets] } },
   server: {
     host: '127.0.0.1',
     proxy: { '/api': { target: `http://127.0.0.1:${apiPort}` } },
