@@ -51,7 +51,7 @@ The clock at the bottom of the sidebar, **Automations**, lists all of them and l
 
 ![The list Automations with three tasks: one is paused and offers Review, one is on, and one is off](../images/scheduled-tasks.webp)
 
-To delete an automation, move its note to the trash. If you restore it, turn it on again.
+To delete an automation, move its note to the trash. This also stops a run that is under way. If you restore it, turn it on again.
 
 ## What a run can change
 
