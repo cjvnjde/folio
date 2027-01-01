@@ -86,7 +86,7 @@ The same setting is for the [automations](scheduled-tasks.md#ask-for-one) that t
 
 ## What the server sees
 
-It gets what the model writes into a call. **That can be text from your notes**, also when the tool only reads: a search for “cabin in Porto” tells the server about it. It never gets your notes as a whole, your password or your keys. Folio also connects by itself when it starts, to learn what the server offers. That sends nothing about you or your notes.
+It gets what the model writes into a call. **That can be text from your notes**, also when the tool only reads: a search for “cabin in Porto” tells the server about it. It never gets your notes as a whole, your password or your keys. Folio also connects by itself when it starts and when you save a change to your servers or AI providers, to learn what the server offers. That sends nothing about you or your notes.
 
 What the server answers goes to your AI provider, also its pictures, and stays in the history of the chat. So does what it says about itself, and the names of its tools.
 

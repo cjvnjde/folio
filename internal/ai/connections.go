@@ -447,6 +447,16 @@ func (s *Service) reloadConnections() error {
 	return nil
 }
 
+// connectionsSaved takes over what the owner saved in Settings. It asks the servers at
+// once what they offer, so that the model can choose one with the next message.
+func (s *Service) connectionsSaved() error {
+	if err := s.reloadConnections(); err != nil {
+		return err
+	}
+	s.greet()
+	return nil
+}
+
 // activeProviders returns all currently usable providers, resolving legacy "" through s.provider
 // so test overrides on s.provider continue to work seamlessly.
 func (s *Service) activeProviders() []activeProvider {

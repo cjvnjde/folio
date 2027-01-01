@@ -103,6 +103,11 @@ func (s *Service) introduce(w *work, servers []mcpclient.Server) {
 func (s *Service) meet(session *mcpclient.Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.note(session)
+}
+
+// note is called with mu held.
+func (s *Service) note(session *mcpclient.Session) {
 	if s.abouts == nil {
 		s.abouts = map[string]mcpclient.About{}
 	}
@@ -121,11 +126,16 @@ func (s *Service) greet() {
 	if len(strangers) == 0 || s.closed || time.Since(s.greeted) < meetAgain {
 		return
 	}
-	s.greeted = time.Now()
+	now := time.Now()
+	s.greeted = now
 	s.aside("MCP servers", func(ctx context.Context) {
 		session := mcpclient.Open(ctx, strangers)
 		defer session.Close()
-		s.meet(session)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.greeted == now { // Else the owner changed the connections, and all are asked again.
+			s.note(session)
+		}
 	})
 }
 

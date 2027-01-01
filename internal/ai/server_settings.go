@@ -112,7 +112,7 @@ func (s *Service) addServer(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not save MCP server.")
 		return
 	}
-	if err := s.reloadConnections(); err != nil {
+	if err := s.connectionsSaved(); err != nil {
 		wire.Fail(w, 500, "Could not reload MCP servers.")
 		return
 	}
@@ -232,7 +232,7 @@ func (s *Service) updateServer(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not update MCP server.")
 		return
 	}
-	if err := s.reloadConnections(); err != nil {
+	if err := s.connectionsSaved(); err != nil {
 		wire.Fail(w, 500, "Could not reload MCP servers.")
 		return
 	}
@@ -252,7 +252,7 @@ func (s *Service) deleteServer(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 404, "MCP server not found.")
 		return
 	}
-	if err := s.reloadConnections(); err != nil {
+	if err := s.connectionsSaved(); err != nil {
 		wire.Fail(w, 500, "Could not reload MCP servers.")
 		return
 	}

@@ -183,6 +183,59 @@ func TestTheModelOpensAServerByItself(t *testing.T) {
 	runEvents(t, mux, next)
 }
 
+// The model can choose a server in the first message after the owner saved it.
+func TestASavedServerIsKnownBeforeTheNextMessage(t *testing.T) {
+	s, _, mux := fixture(t, nil)
+	s.OnCheckPassword(mockPassword("owner-pass"))
+	withTracker(t, s)
+	address := s.servers[0].URL
+
+	// The address that the owner corrects answers only after the new one did.
+	wait, left := make(chan struct{}), make(chan struct{})
+	release, leave := sync.OnceFunc(func() { close(wait) }), sync.OnceFunc(func() { close(left) })
+	old := mcp.NewServer(&mcp.Implementation{Name: "old", Version: "1"}, &mcp.ServerOptions{Instructions: "Something else."})
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return old }, nil)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-wait
+		handler.ServeHTTP(w, r)
+		if r.Method == http.MethodDelete { // Folio hangs up when it has noted the answer.
+			leave()
+		}
+	}))
+	t.Cleanup(slow.Close)
+	t.Cleanup(release)
+	s.localHosts = []string{hostPortOf(t, address), hostPortOf(t, slow.URL)}
+
+	said := func() string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.abouts["Tracker"].Text
+	}
+	known := func() bool { return said() == "Issues of the cabin." }
+
+	var cfg Config
+	raw := call(t, mux, "POST", "/api/ai/servers", MCPServerInput{Name: "Tracker", URL: slow.URL, Password: "owner-pass"}, 200)
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	call(t, mux, "PUT", "/api/ai/servers/"+cfg.AllServers[0].ID, MCPServerInput{Name: "Tracker", URL: address, Password: "owner-pass"}, 200)
+	eventually(t, "Folio did not ask the server that was saved", known)
+
+	release()
+	select {
+	case <-left:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the old address was never asked")
+	}
+	if !known() {
+		t.Errorf("the late answer of the old address counts: %q", said())
+	}
+
+	// A provider that is saved makes Folio forget what the servers said.
+	call(t, mux, "POST", "/api/ai/providers", ProviderInput{Name: "other", URL: "https://api.example.invalid/v1", Key: "k", Password: "owner-pass"}, 200)
+	eventually(t, "Folio did not ask again after a provider was saved", known)
+}
+
 func TestServerThatOnlyReads(t *testing.T) {
 	turn := 0
 	s, _, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {

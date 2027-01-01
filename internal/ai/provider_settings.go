@@ -82,7 +82,7 @@ func (s *Service) addProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not save provider.")
 		return
 	}
-	if err := s.reloadConnections(); err != nil {
+	if err := s.connectionsSaved(); err != nil {
 		wire.Fail(w, 500, "Could not reload providers.")
 		return
 	}
@@ -193,7 +193,7 @@ func (s *Service) updateProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 500, "Could not update provider.")
 		return
 	}
-	if err := s.reloadConnections(); err != nil {
+	if err := s.connectionsSaved(); err != nil {
 		wire.Fail(w, 500, "Could not reload providers.")
 		return
 	}
@@ -221,7 +221,7 @@ func (s *Service) deleteProvider(w http.ResponseWriter, r *http.Request) {
 		wire.Fail(w, 404, "Provider not found.")
 		return
 	}
-	if err := s.reloadConnections(); err != nil {
+	if err := s.connectionsSaved(); err != nil {
 		wire.Fail(w, 500, "Could not reload providers.")
 		return
 	}

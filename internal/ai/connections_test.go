@@ -533,7 +533,7 @@ func TestSettingsMCPServers(t *testing.T) {
 		return s, mux
 	}
 
-	_, mux := newSvc([]mcpclient.Server{{Name: "linear", URL: "https://mcp.linear.app/mcp", Token: "env-tok"}})
+	_, mux := newSvc([]mcpclient.Server{{Name: "linear", URL: "https://linear.example.invalid/mcp", Token: "env-tok"}})
 
 	// Duplicate with env rejected; non-allowlisted local URL rejected; password required.
 	call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
@@ -543,12 +543,12 @@ func TestSettingsMCPServers(t *testing.T) {
 		Name: "local", URL: "http://127.0.0.1:8888/mcp", Password: "owner-pass",
 	}, 400)
 	call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
-		Name: "github", URL: "https://api.githubcopilot.com/mcp/", Token: "gh-tok",
+		Name: "github", URL: "https://github.example.invalid/mcp/", Token: "gh-tok",
 	}, 401)
 
 	// Valid add succeeds, merges with env server, never leaks token.
 	raw := call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
-		Name: "github", URL: "https://api.githubcopilot.com/mcp/", Token: "gh-tok", Allow: []string{"get_issue"}, Password: "owner-pass",
+		Name: "github", URL: "https://github.example.invalid/mcp/", Token: "gh-tok", Allow: []string{"get_issue"}, Password: "owner-pass",
 	}, 200)
 	if bytes.Contains(raw, []byte("gh-tok")) || bytes.Contains(raw, []byte("env-tok")) {
 		t.Fatalf("token leaked: %s", raw)
@@ -572,10 +572,10 @@ func TestSettingsMCPServers(t *testing.T) {
 
 	// Rename works without password; changing allow or URL requires password.
 	call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
-		Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue"},
+		Name: "gh", URL: "https://github.example.invalid/mcp/", Allow: []string{"get_issue"},
 	}, 200)
 	call(t, mux, "PUT", "/api/ai/servers/"+ghID, MCPServerInput{
-		Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue", "delete_repo"},
+		Name: "gh", URL: "https://github.example.invalid/mcp/", Allow: []string{"get_issue", "delete_repo"},
 	}, 401)
 	// The token stays until it is removed, which needs no password.
 	hasToken := func(raw []byte) bool {
@@ -586,7 +586,7 @@ func TestSettingsMCPServers(t *testing.T) {
 		i := slices.IndexFunc(cfg.AllServers, func(s ServerInfo) bool { return s.ID == ghID })
 		return cfg.AllServers[i].HasKey
 	}
-	same := MCPServerInput{Name: "gh", URL: "https://api.githubcopilot.com/mcp/", Allow: []string{"get_issue"}}
+	same := MCPServerInput{Name: "gh", URL: "https://github.example.invalid/mcp/", Allow: []string{"get_issue"}}
 	if !hasToken(call(t, mux, "PUT", "/api/ai/servers/"+ghID, same, 200)) {
 		t.Fatal("the token went without being asked for")
 	}
@@ -955,7 +955,7 @@ func TestConnectionUpdateGuardsAndCanManage(t *testing.T) {
 
 	s.OnCheckPassword(mockPassword("owner-pass"))
 	raw = call(t, mux, "POST", "/api/ai/servers", MCPServerInput{
-		Name: "mcp", URL: "https://mcp1.example.com/mcp", Password: "owner-pass",
+		Name: "mcp", URL: "https://mcp1.example.invalid/mcp", Password: "owner-pass",
 	}, 200)
 	_ = json.Unmarshal(raw, &cfg)
 	mid := cfg.AllServers[0].ID
@@ -964,7 +964,7 @@ func TestConnectionUpdateGuardsAndCanManage(t *testing.T) {
 		return http.StatusOK, ""
 	})
 	call(t, mux, "PUT", "/api/ai/servers/"+mid, MCPServerInput{
-		Name: "mcp", URL: "https://mcp2.example.com/mcp", Password: "owner-pass",
+		Name: "mcp", URL: "https://mcp2.example.invalid/mcp", Password: "owner-pass",
 	}, 409)
 }
 
