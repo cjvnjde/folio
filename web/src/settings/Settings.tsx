@@ -14,9 +14,10 @@ import type { Dictionary, GitStatus } from '../api'
 import { MemorySettings } from '../memory/MemorySettings'
 import { Modal } from '../ui/Modal'
 import { About } from './About'
+import { areas, placeOf, type AISubpage, type AreaName } from './areas'
 import { AISettings } from './AISettings'
 import { AppearanceSettings } from './AppearanceSettings'
-import { DeviceSettings, type DeviceSync } from './DeviceSettings'
+import { DeviceSettings } from './DeviceSettings'
 import { EditorSettings } from './EditorSettings'
 import { GitSettings } from './GitSettings'
 import { Loaded } from './Loaded'
@@ -27,7 +28,7 @@ import { aiNeedsAttention } from './connections'
 import { notifications } from './notifications'
 import { ProviderSettings } from './ProviderSettings'
 import { SearchSettings } from './SearchSettings'
-import { areaIcons, SettingsResults } from './SettingsResults'
+import { SettingsResults } from './SettingsResults'
 import { ShortcutSettings } from './ShortcutSettings'
 import { providersKey } from './useCatalog'
 import { gitStuck, type useGitStatus } from './useGitStatus'
@@ -41,22 +42,17 @@ import { smallScreen, useMediaQuery } from '../ui/useMediaQuery'
 import { dayInText } from '../vault/dates'
 import type { OwnDictionaries } from '../spelling/ownDictionaries'
 import type { Session } from '../session/session'
-import {
-  buildSettingsIndex,
-  groupSettingsResults,
-  searchSettings,
-  type AISubpage,
-  type AreaName,
-  type SettingItem,
-} from './settingsSearch'
+import { syncNeedsAttention, type Sync } from '../sync/syncHealth'
+import { buildSettingsIndex, groupSettingsResults, searchSettings, type SettingItem } from './settingsSearch'
 import { useSettingHit, type SettingHit } from './useSettingHit'
 import type { Own } from './values'
 import './areas.css'
 
-interface Area {
-  name: AreaName
+interface Page {
   /** How it is set, for the list on a phone. */
   state?: string
+  /** What is wrong, for the dot beside its name. */
+  attention?: string | false
   page: ReactNode
 }
 
@@ -69,30 +65,6 @@ function gitState({ mode, lastCheckpoint, lastSuccess }: GitStatus, stuck: boole
 }
 
 const noDictionaries: readonly Dictionary[] = []
-
-const areaNames: readonly AreaName[] = ['Appearance', 'Editor', 'Shortcuts', 'AI', 'Git', 'Device', 'About']
-const aiSubpages: readonly AISubpage[] = ['Models', 'Providers', 'MCP servers', 'Search', 'Memory']
-
-function resolveSection(section?: string): { area?: AreaName; subpage?: AISubpage; query?: string } {
-  const parts = (section ?? '')
-    .split(/[→›>/]+/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-  if (parts[0]?.toLowerCase() === 'settings') parts.shift()
-  if (!parts.length) return {}
-  const match = (value: string): { area?: AreaName; subpage?: AISubpage } | undefined => {
-    const lower = value.toLowerCase()
-    const area = areaNames.find((name) => name.toLowerCase() === lower)
-    if (area) return { area }
-    if (lower === 'mcp' || lower === 'mcp server' || lower === 'servers')
-      return { area: 'AI', subpage: 'MCP servers' }
-    const subpage = aiSubpages.find((name) => name.toLowerCase() === lower)
-    if (subpage) return { area: 'AI', subpage }
-  }
-  const direct = match(parts.at(-1)!)
-  if (direct) return direct
-  return { query: parts.join(' ') }
-}
 
 export function Settings({
   session,
@@ -113,7 +85,7 @@ export function Settings({
   onModels: (config: Session['ai']) => void
   git: ReturnType<typeof useGitStatus>
   deployed?: string
-  sync: DeviceSync
+  sync: Sync
   onSignOut: () => Promise<void> | void
   /** The area to open first. */
   start?: AreaName
@@ -128,7 +100,7 @@ export function Settings({
   const phone = touch && small
   const ownDictionaries = useSyncExternalStore(dictionaries.watch, () => dictionaries.list) ?? noDictionaries
   const state = usePersonal(!demo && configured)
-  const initial = useMemo(() => resolveSection(section), [section])
+  const initial = useMemo(() => placeOf(section), [section])
   const [chosen, choose] = useState(start ?? initial.area)
   const [left, setLeft] = useState<AreaName | AISubpage>()
   // Sub-pages of AI: Models, Providers, MCP servers, Search, and Memory.
@@ -139,7 +111,7 @@ export function Settings({
   const [hit, setHit] = useState<SettingHit>()
   const appliedSection = useRef<string | undefined>(undefined)
   const aiAttention = values.ai.enabled && aiNeedsAttention(session.ai)
-  const deviceAttention = !demo && (sync.expired || !!sync.error || (!sync.online && sync.pending > 0))
+  const deviceAttention = !demo && syncNeedsAttention(sync)
   const [canNotify, setCanNotify] = useState(false)
   useEffect(() => {
     void notifications().then(
@@ -206,34 +178,28 @@ export function Settings({
   const matchedAreas = useMemo(() => new Set(orderedResults.map((item) => item.area)), [orderedResults])
   const activeIndex = orderedResults.length ? Math.min(activeResult, orderedResults.length - 1) : 0
 
-  const areas: Area[] = [
-    {
-      name: 'Appearance',
+  const changedKeys = Object.keys(values.shortcuts).length
+  // Those that this device or this Folio doesn't have are not in the list.
+  const pages: Record<AreaName, Page | false | undefined> = {
+    Appearance: {
       state: [
         themes.find(({ value }) => value === (values.theme ?? session.theme))?.label,
         values.contentWidth,
       ].join(', '),
       page: <AppearanceSettings {...{ session, values, update }} />,
     },
-    {
-      name: 'Editor',
+    Editor: {
       state: `Spelling ${values.spelling ? 'on' : 'off'}`,
       page: <EditorSettings {...{ values, dictionaries, update }} />,
     },
-  ]
-  // A phone has no keys to press.
-  if (!phone) {
-    const changed = Object.keys(values.shortcuts).length
-    areas.push({
-      name: 'Shortcuts',
-      state: changed ? `${changed} changed` : 'Default',
+    // A phone has no keys to press.
+    Shortcuts: !phone && {
+      state: changedKeys ? `${changedKeys} changed` : 'Default',
       page: <ShortcutSettings shortcuts={values.shortcuts} change={(shortcuts) => update({ shortcuts })} />,
-    })
-  }
-  if (!demo) {
-    areas.push({
-      name: 'AI',
+    },
+    AI: !demo && {
       state: !configured ? 'Not set up' : values.ai.enabled ? shortModelName(model) : 'Off',
+      attention: aiAttention && 'AI connection needs attention',
       page:
         subpage === 'Models' ? (
           <ModelSettings key={providersKey(session.ai)} session={session} onSave={onModels} />
@@ -252,33 +218,34 @@ export function Settings({
               setHit(undefined)
               setSubpage(next)
             }}
-            back={aiSubpages.find((name) => name === left)}
+            back={left}
           />
         ),
-    })
-  }
-  if (git.status)
-    areas.push({
-      name: 'Git',
+    },
+    Git: git.status && {
       state: gitState(git.status, git.stuck),
+      attention: git.stuck && gitStuck,
       page: <GitSettings {...git} status={git.status} />,
-    })
-  if (!demo)
-    areas.push({
-      name: 'Device',
+    },
+    Device: !demo && {
       state: sync.status,
+      attention: deviceAttention && sync.status,
       page: <DeviceSettings session={session} sync={sync} onSignOut={onSignOut} />,
-    })
-  areas.push({
-    name: 'About',
-    state: deployed ? 'Update ready' : release,
-    page: <About deployed={deployed} pending={sync.pending} />,
+    },
+    About: {
+      state: deployed ? 'Update ready' : release,
+      page: <About deployed={deployed} pending={sync.pending} />,
+    },
+  }
+  const shown = areas.flatMap((area) => {
+    const page = pages[area.name]
+    return page ? [{ ...area, ...page }] : []
   })
 
   // The owner probably came for what needs them.
   const first = git.stuck ? 'Git' : deviceAttention ? 'Device' : deployed ? 'About' : 'Appearance'
   const wanted = chosen ?? (small ? undefined : first)
-  const area = wanted && (areas.find(({ name }) => name === wanted) ?? areas[0])
+  const area = wanted && (shown.find(({ name }) => name === wanted) ?? shown[0])
   const inSubpage = subpage && area?.name === 'AI' ? subpage : undefined
   function leave() {
     setHit(undefined)
@@ -433,8 +400,7 @@ export function Settings({
           />
         </div>
       ) : (
-        areas.map(({ name, state }) => {
-          const Icon = areaIcons[name]
+        shown.map(({ name, icon: Icon, state, attention }) => {
           return (
             <button
               key={name}
@@ -457,19 +423,8 @@ export function Settings({
               {!small && searching && matchedAreas.has(name) && (
                 <span className="settings-match-dot" aria-hidden="true" />
               )}
-              {name === 'Git' && git.stuck && (
-                <span className="attention" role="img" aria-label={gitStuck} title={gitStuck} />
-              )}
-              {name === 'AI' && aiAttention && (
-                <span
-                  className="attention"
-                  role="img"
-                  aria-label="AI connection needs attention"
-                  title="AI connection needs attention"
-                />
-              )}
-              {name === 'Device' && deviceAttention && (
-                <span className="attention" role="img" aria-label={sync.status} title={sync.status} />
+              {attention && (
+                <span className="attention" role="img" aria-label={attention} title={attention} />
               )}
               {small && <ChevronRight size={15} />}
               {!small && name === 'About' && deployed && <small>Update</small>}

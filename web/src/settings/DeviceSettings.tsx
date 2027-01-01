@@ -3,10 +3,7 @@ import { LogOut } from 'lucide-react'
 import { errorMessage } from '../lib/errors'
 import type { Session } from '../session/session'
 import { shareState, stateShared } from '../sync/appState'
-import type { Vault } from '../sync/types'
-
-/** What the Device settings page reads and invokes on the vault. */
-export type DeviceSync = Pick<Vault, 'status' | 'pending' | 'online' | 'expired' | 'error' | 'flush' | 'sync'>
+import { syncFails, syncNow, type Sync } from '../sync/syncHealth'
 
 /** Whether this device looks like the others. Each device has this switch for itself. */
 function SharedState() {
@@ -41,24 +38,23 @@ export function DeviceSettings({
   onSignOut,
 }: {
   session: Session
-  sync: DeviceSync
+  sync: Sync
   onSignOut: () => Promise<void> | void
 }) {
   const [syncing, setSyncing] = useState(false)
   const [syncError, setSyncError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
 
-  const problem = sync.expired || !!sync.error
+  const problem = syncFails(sync)
   const offline = !sync.online
   const warn = problem || offline || sync.pending > 0
   const pendingChanges = `${sync.pending} ${sync.pending === 1 ? 'change' : 'changes'}`
 
-  async function syncNow() {
+  async function retry() {
     setSyncing(true)
     setSyncError('')
     try {
-      await sync.flush()
-      await sync.sync()
+      await syncNow(sync)
     } catch (error) {
       setSyncError(errorMessage(error))
     } finally {
@@ -95,7 +91,7 @@ export function DeviceSettings({
             {pendingChanges} {sync.pending === 1 ? 'is' : 'are'} waiting to sync.
           </small>
         ) : null}
-        <button type="button" className="secondary" disabled={syncing} onClick={() => void syncNow()}>
+        <button type="button" className="secondary" disabled={syncing} onClick={() => void retry()}>
           {syncing ? 'Syncing…' : offline || problem ? 'Retry sync' : 'Sync now'}
         </button>
         {syncError && <small role="alert">{syncError}</small>}

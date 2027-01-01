@@ -9,11 +9,9 @@ import { WordSearch } from '../sync/wordSearch'
 import { stateShared } from '../sync/appState'
 import { commands, groups, keysOf } from '../ui/commands'
 import { keys } from '../ui/shortcuts'
+import type { AISubpage, AreaName } from './areas'
 import { memoryState, themes, webSearchState, widths } from './choices'
 import type { SettingsValues } from './values'
-
-export type AreaName = 'Appearance' | 'Editor' | 'Shortcuts' | 'AI' | 'Git' | 'Device' | 'About'
-export type AISubpage = 'Models' | 'Providers' | 'MCP servers' | 'Search' | 'Memory'
 
 export interface SettingItem {
   /** Matches `data-setting-id` on the target element inside its page. */

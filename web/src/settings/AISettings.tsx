@@ -7,7 +7,7 @@ import { type PersonalState } from './usePersonal'
 import { errorMessage } from '../lib/errors'
 import { shortModelName } from '../lib/modelName'
 import type { Session } from '../session/session'
-import { type AISubpage } from './settingsSearch'
+import type { AISubpage, AreaName } from './areas'
 import type { Own } from './values'
 import { Loaded } from './Loaded'
 
@@ -104,7 +104,7 @@ function More({
   about: string
   status: string
   warn?: boolean
-  back?: AISubpage
+  back?: AreaName | AISubpage
   openPage: (page: AISubpage) => void
 }) {
   return (
@@ -134,7 +134,7 @@ export function AISettings({
   state: PersonalState
   openPage: (page: AISubpage) => void
   /** The sub-page that the owner just came back from. */
-  back?: AISubpage
+  back?: AreaName | AISubpage
 }) {
   const config = session.ai
   const providers = config.providers ?? []

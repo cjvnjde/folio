@@ -1,27 +1,8 @@
 import { useMemo } from 'react'
-import {
-  ChevronRight,
-  GitBranch,
-  Info,
-  Keyboard,
-  Laptop,
-  Palette,
-  Sparkles,
-  Type,
-  type LucideIcon,
-} from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { Marked, wordPattern } from '../ui/Marked'
-import { groupSettingsResults, type AreaName, type SettingItem } from './settingsSearch'
-
-export const areaIcons: Record<AreaName, LucideIcon> = {
-  Appearance: Palette,
-  Editor: Type,
-  Shortcuts: Keyboard,
-  AI: Sparkles,
-  Git: GitBranch,
-  Device: Laptop,
-  About: Info,
-}
+import { areaIcon } from './areas'
+import { groupSettingsResults, type SettingItem } from './settingsSearch'
 
 export function SettingsResults({
   id,
@@ -49,7 +30,7 @@ export function SettingsResults({
   return (
     <div className="settings-results" role="listbox" aria-label="Search results" id={id}>
       {groups.map((group) => {
-        const Icon = areaIcons[group.area]
+        const Icon = areaIcon(group.area)
         return (
           <div key={group.key} className="settings-results-group" role="group" aria-label={group.key}>
             <div className="settings-results-heading" role="presentation">

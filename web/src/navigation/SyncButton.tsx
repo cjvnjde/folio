@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Cloud, CloudAlert, CloudOff, RefreshCw } from 'lucide-react'
 import { errorMessage } from '../lib/errors'
+import { syncFails, syncNow } from '../sync/syncHealth'
 import type { Vault } from '../sync/types'
 
 /**
@@ -8,7 +9,7 @@ import type { Vault } from '../sync/types'
  * staying visible until queued changes finish catching up after reconnecting.
  */
 export function SyncButton({ vault, onError }: { vault: Vault; onError: (message: string) => void }) {
-  const problem = vault.expired || !!vault.error
+  const problem = syncFails(vault)
   const offline = !vault.online
   const [catchingUp, setCatchingUp] = useState(false)
   if ((problem || offline) && !catchingUp) setCatchingUp(true)
@@ -18,8 +19,7 @@ export function SyncButton({ vault, onError }: { vault: Vault; onError: (message
 
   async function sync() {
     try {
-      await vault.flush()
-      await vault.sync()
+      await syncNow(vault)
     } catch (error) {
       onError(errorMessage(error))
     }
