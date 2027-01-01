@@ -243,6 +243,20 @@ describe('the properties that Folio itself works with', () => {
     expect(text()).toBe('---\nservers: ["Tracker","English"]\n---\n')
   })
 
+  it.each([
+    ['Skills/Review.md', 'manual', 'Checkbox'],
+    ['Skills/Review.md', 'folder', 'List'],
+    ['Skills/Review.md', 'servers', 'List'],
+    ['Templates/Trip.md', 'folder', 'Text'],
+    ['Work/Plan.md', 'manual', 'Text'],
+    ['Work/Plan.md', 'spelling', 'Checkbox'],
+    ['Work/Plan.md', 'tags', 'List'],
+  ])('have in %s, when typed out, the type of %s: %s', async (path, name, is) => {
+    await add(path)
+    await type(part(0, 'name'), name)
+    expect(part(0, 'type').textContent).toBe(is)
+  })
+
   it('offer manual as a Checkbox and folder as a List in Skills/', async () => {
     const { text } = await add('Skills/Review.md')
     await type(part(0, 'name'), 'man')

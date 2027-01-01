@@ -4,7 +4,7 @@ import { workspace } from '../text/presentation'
 import { namesOf, offered, typeOf, type Summaries } from '../views/views'
 import { ofNote } from '../views/viewSettings'
 import { instructions } from '../marks/serverNames'
-import type { Field } from '../../markdown/properties'
+import type { Field, PropertyType } from '../../markdown/properties'
 import { containing } from '../../ui/SuggestField'
 import { folded } from '../../lib/text'
 import { automationNotes, keepsBlanks, skillNotes, templateNotes } from '../../vault/noteFolders'
@@ -42,6 +42,15 @@ export function useOtherProperties(view: EditorView) {
   const reading = useRef<AbortController>(undefined)
   const stop = () => reading.current?.abort()
   useEffect(() => stop, [])
+  /** The type of a property that means something to Folio, which can't read it with another one. */
+  function ownType(name: string): PropertyType | undefined {
+    if (name === 'tags') return 'List'
+    if (name === spelling) return 'Checkbox'
+    if (!own.includes(name)) return
+    if (name === 'manual') return 'Checkbox'
+    // A template is for one folder, and a skill can be for several.
+    if (name === 'servers' || (name === 'folder' && own.includes('manual'))) return 'List'
+  }
   return {
     /** Reads the notes. Nobody needs that before the table is in use. */
     read() {
@@ -101,16 +110,7 @@ export function useOtherProperties(view: EditorView) {
       const used = all.map(folded)
       return containing(known, last).filter((one) => !used.includes(folded(one)))
     },
-    typeOf(name: string) {
-      if (name === spelling || (name === 'manual' && own.includes('manual'))) return 'Checkbox'
-      if (name === 'servers' && own.includes('servers')) return 'List'
-      if (
-        name === 'folder' &&
-        own.includes('folder') &&
-        skillNotes.has(view.state.facet(workspace)?.props().doc.path ?? '')
-      )
-        return 'List'
-      return typeOf(notes, name)
-    },
+    ownType,
+    typeOf: (name: string) => ownType(name) ?? typeOf(notes, name),
   }
 }
