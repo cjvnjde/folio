@@ -6,7 +6,8 @@ import { basename, dirname } from './paths'
 
 // A skill is a note in the Skills folder at the root of the vault: either a single
 // note (Skills/Meeting notes.md) or a folder with Skill.md / SKILL.md and optional
-// companion files. internal/templates/skills.go has the same rules.
+// companion files. If both have the same name, only the folder counts.
+// internal/templates/skills.go has the same rules.
 
 export const { path: skillFolder } = skillNotes
 
@@ -76,6 +77,7 @@ export function skillEntries(entries: Entry[]): SkillEntry[] {
   }
 
   const prefixLen = skillNotes.name.length + 1
+  const inFolder = new Set(dirOrder.map((dir) => folded(dir.slice(prefixLen))))
   const out: SkillEntry[] = []
   for (const dir of dirOrder) {
     const entry = skillDirs.get(dir)!
@@ -85,6 +87,7 @@ export function skillEntries(entries: Entry[]): SkillEntry[] {
   }
   for (const entry of singles) {
     const name = entry.path.slice(prefixLen).replace(/\.md$/i, '')
+    if (inFolder.has(folded(name))) continue
     out.push({ entry, name, title: basename(name), dir: '', files: [] })
   }
   return out.sort((a, b) => byName(a.name, b.name))

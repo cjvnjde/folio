@@ -42,5 +42,21 @@
     "about": "nothing outside of the folder at the top, and no other files",
     "files": ["Skills.md", "Work/Skills/Plan.md", "Skillset/Plan.md", "Skills/Loose.pdf"],
     "skills": []
+  },
+  {
+    "about": "of a note and a folder with the same name only the folder",
+    "files": [
+      "Skills/review.md",
+      "Skills/Review/Skill.md",
+      "Skills/Plans/Week.md",
+      "Skills/Week/notes.md",
+      "Skills/Week.md"
+    ],
+    "skills": [
+      { "name": "Plans/Week", "title": "Week", "dir": "", "files": [] },
+      { "name": "Review", "title": "Review", "dir": "Skills/Review", "files": [] },
+      { "name": "Week", "title": "Week", "dir": "", "files": [] },
+      { "name": "Week/notes", "title": "notes", "dir": "", "files": [] }
+    ]
   }
 ]

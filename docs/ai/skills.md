@@ -12,6 +12,8 @@ Skills live in a hidden `Skills` folder at the top of your vault. Click the **Sk
 - **Single note:** `Skills/Meeting notes.md` — best for most workflows. Subfolders such as `Skills/Writing/Press release.md` work for grouping.
 - **Folder skill:** `Skills/Literature review/Skill.md` (or `SKILL.md`) with companion reference notes, checklists or examples beside it. Only `Skill.md` is listed as a skill; the other files stay companions that the assistant reads when needed.
 
+If a note and a folder have the same name, Folio uses the folder.
+
 ## Properties
 
 Configure a skill using the note's [properties](../write/properties-and-views.md#properties):

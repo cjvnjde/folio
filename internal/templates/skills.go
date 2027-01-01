@@ -20,7 +20,8 @@ const (
 // Skill is a reusable instruction in the Skills folder at the root of the vault:
 // either a single note (Skills/Meeting notes.md) or a folder whose entry note is
 // Skill.md (case-insensitive, e.g. Skills/Literature review/SKILL.md) with
-// optional companion files beside it. web/src/vault/skills.ts has the same rules.
+// optional companion files beside it. If both have the same name, only the folder counts.
+// web/src/vault/skills.ts has the same rules.
 type Skill struct {
 	ID string
 	// Name is the path below Skills without .md (for a single note) or the folder
@@ -128,6 +129,11 @@ func Skills(notes Notes) []Skill {
 		dirOrder = append(dirOrder, c.dir)
 	}
 
+	// Of a note and a folder with the same name, only the folder is a skill. It has more in it.
+	inFolder := map[string]bool{}
+	for _, dir := range dirOrder {
+		inFolder[links.Fold(dir[len(skillFolder)+1:])] = true
+	}
 	companions := map[string][]string{}
 	var singleNotes []vault.Entry
 	for _, e := range live {
@@ -137,7 +143,7 @@ func Skills(notes Notes) []Skill {
 			}
 			continue
 		}
-		if e.Kind == vault.KindNote {
+		if e.Kind == vault.KindNote && !inFolder[links.Fold(nameBelow(skillFolder, e.Path))] {
 			singleNotes = append(singleNotes, e)
 		}
 	}
