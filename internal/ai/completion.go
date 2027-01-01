@@ -311,12 +311,41 @@ type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(b []byte) (int, error) { return f(b) }
 
+// The most that an answer takes with all that a provider sends around its text, such as the thoughts
+// of a model, the numbers of its tokens and the signs that it is still there.
+const maxAnswer = 128 << 20
+
+// An answerBody is an answer as it comes. Its end at the limit isn't that of the connection: whoever
+// asks again then pays once more for an answer that is just as long.
+type answerBody struct {
+	r    io.Reader
+	left int
+	full bool // there was more
+}
+
+func (b *answerBody) Read(p []byte) (int, error) {
+	if b.left == 0 {
+		b.full = true
+		return 0, io.EOF
+	}
+	n, err := b.r.Read(p[:min(len(p), b.left)])
+	b.left -= n
+	return n, err
+}
+
+// why is the reason for an error while it was read.
+func (b *answerBody) why(err error) error {
+	if err != nil && b.full {
+		return errBudget
+	}
+	return err
+}
+
 // readCompletion reads an answer. It calls said when something of it came, and finished
 // when it is whole, and only the number of tokens can follow.
-func (p *openAI) readCompletion(r io.Reader, contentType string, to listener, said, finished func()) (completion, error) {
-	// Bound transport overhead independently of generated text (reasoning
-	// tokens, usage, logprobs).
-	body := io.LimitReader(r, 32<<20)
+func (p *openAI) readCompletion(r io.Reader, contentType string, to listener, said, finished func()) (_ completion, err error) {
+	body := &answerBody{r: r, left: maxAnswer}
+	defer func() { err = body.why(err) }()
 	line := p.maxOutput*6 + 128<<10
 	out := assembly{remaining: p.maxOutput, to: to, said: said}
 	if strings.HasPrefix(contentType, "application/json") {

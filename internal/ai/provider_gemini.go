@@ -345,8 +345,9 @@ func restoreGeminiThoughtSignatures(msgs []schemas.ChatMessage) {
 	}
 }
 
-func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener, said func()) (completion, error) {
-	body := io.LimitReader(r, 32<<20)
+func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener, said func()) (_ completion, err error) {
+	body := &answerBody{r: r, left: maxAnswer}
+	defer func() { err = body.why(err) }()
 	line := p.maxOutput*6 + 128<<10
 	out := assembly{remaining: p.maxOutput, to: to, said: said}
 

@@ -333,8 +333,9 @@ func (p *anthropicProvider) complete(ctx context.Context, in completionRequest, 
 	return out, err
 }
 
-func (p *anthropicProvider) readStream(bctx *schemas.BifrostContext, r io.Reader, contentType string, to listener, said func()) (completion, error) {
-	body := io.LimitReader(r, 32<<20)
+func (p *anthropicProvider) readStream(bctx *schemas.BifrostContext, r io.Reader, contentType string, to listener, said func()) (_ completion, err error) {
+	body := &answerBody{r: r, left: maxAnswer}
+	defer func() { err = body.why(err) }()
 	line := p.maxOutput*6 + 128<<10
 	out := assembly{remaining: p.maxOutput, to: to, said: said}
 

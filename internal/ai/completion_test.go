@@ -25,6 +25,32 @@ func TestToolArgumentsBoundedAndComplete(t *testing.T) {
 	}
 }
 
+// Who asks again pays for the same long answer again, so it is no lost connection.
+func TestAnEndlessAnswerIsNotALostConnection(t *testing.T) {
+	sign := strings.Repeat(": still thinking\n", 4096)
+	endless := func() io.Reader {
+		return readerFunc(func(b []byte) (int, error) { return copy(b, sign), nil })
+	}
+	for name, read := range map[string]func(io.Reader) (completion, error){
+		"OpenAI": func(r io.Reader) (completion, error) {
+			return (&openAI{maxOutput: 512}).readCompletion(r, "text/event-stream", listener{}, func() {}, func() {})
+		},
+		"Anthropic": func(r io.Reader) (completion, error) {
+			return (&anthropicProvider{maxOutput: 512}).readStream(nil, r, "text/event-stream", listener{}, func() {})
+		},
+		"Gemini": func(r io.Reader) (completion, error) {
+			return (&geminiProvider{maxOutput: 512}).readStream(r, "text/event-stream", listener{}, func() {})
+		},
+	} {
+		if _, err := read(endless()); err != errBudget {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := read(io.LimitReader(endless(), 1<<20)); err != errCut {
+			t.Errorf("%s after a lost connection: %v", name, err)
+		}
+	}
+}
+
 func TestManyNotesInOneStep(t *testing.T) {
 	calls := func(n int) (completion, error) {
 		var b strings.Builder
