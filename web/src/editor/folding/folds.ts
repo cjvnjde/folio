@@ -225,17 +225,40 @@ const folds = StateField.define<Folds>({
         const section = sections.list.find((s) => s.line === effect.value.line)
         if (section && isOpen(section) !== effect.value.open) flip(section)
       }
+    // Adding or removing blank lines right before a new or deleted heading below a collapsed
+    // heading doesn't change the collapsed heading's own text.
+    const onlyBoundaryBreaks = (s: Section, oldFrom: number, oldTo: number, from: number, to: number) => {
+      if (s.details || s.code || from < s.hide) return false
+      const old = value.sections.list.find(
+        (o) => !o.details && !o.code && tr.changes.mapPos(o.from, 1) === s.from,
+      )
+      if (!(to > s.to || (old && oldTo > old.to))) return false
+      const added = state.sliceDoc(from, Math.min(to, s.to + 1))
+      const oldEnd = old ? Math.min(old.to + 1, tr.startState.doc.length) : 0
+      const removed =
+        old && oldFrom < oldEnd ? tr.startState.sliceDoc(Math.max(oldFrom, old.hide), oldEnd) : ''
+      return /^\n*$/.test(added) && /^\n*$/.test(removed)
+    }
     // Never leave the caret or an edit where nobody can see it.
-    const reveal = (from: number, to: number, list = sections.list) => {
+    const reveal = (from: number, to: number, list = sections.list, old?: { from: number; to: number }) => {
       for (const s of list)
-        if (!isOpen(s) && s.hide <= to && from <= s.to && !(from <= s.from && to >= s.to)) flip(s)
+        if (
+          !isOpen(s) &&
+          s.hide <= to &&
+          from <= s.to &&
+          !(from <= s.from && to >= s.to) &&
+          !(old && onlyBoundaryBreaks(s, old.from, old.to, from, to))
+        )
+          flip(s)
     }
     const all = tr.docChanged || redrawn || (tr.selection && !passes(tr))
     const { anchor, head } = state.selection.main
     for (const pos of [anchor, head])
       reveal(pos, pos, all ? sections.list : sections.list.filter((s) => s.code))
     if (tr.docChanged && !tr.annotation(Transaction.remote))
-      tr.changes.iterChangedRanges((_a, _b, from, to) => reveal(from, to))
+      tr.changes.iterChangedRanges((oldFrom, oldTo, from, to) =>
+        reveal(from, to, sections.list, { from: oldFrom, to: oldTo }),
+      )
     if (sections === value.sections && flipped === value.flipped && !redrawn && printing === value.printing)
       return value
     return arrange(state, { sections, done, flipped, asleep, printing })
@@ -435,7 +458,19 @@ function edit(tr: Transaction): Filtered {
     { main } = state.selection
   const event = tr.annotation(Transaction.userEvent) ?? ''
   if (!/^(?:input|delete)(?:\.|$)/.test(event) && !event.startsWith('move')) return tr
-  if (event.startsWith('input.ai')) return tr
+  if (event.startsWith('input.ai')) {
+    // Keep a caret sitting at the start of a section on that section when an edit inserts
+    // lines right above it, instead of leaving it in a hidden blank line of the section above.
+    if (
+      main.empty &&
+      !tr.selection &&
+      shownSections(state).some(({ section }) => section.from === main.head)
+    ) {
+      const moved = tr.changes.mapPos(main.head, 1)
+      if (moved !== tr.newSelection.main.head) return [tr, { selection: { anchor: moved }, sequential: true }]
+    }
+    return tr
+  }
   const formatted = !!state.facet(formatting)
   const blocks = formatted ? shownSections(state).filter(isBlock) : []
   // Moving or copying a title line would take the tags apart.

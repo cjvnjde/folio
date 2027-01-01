@@ -142,17 +142,170 @@ function normalize(text: string) {
   return text.replace(/\r\n?/g, '\n')
 }
 
+type Hunk = { from: number; to: number; insert: string }
+
+function splitLines(text: string) {
+  const lines: string[] = []
+  const offsets: number[] = []
+  let at = 0
+  while (at < text.length) {
+    const nl = text.indexOf('\n', at)
+    const end = nl < 0 ? text.length : nl + 1
+    offsets.push(at)
+    lines.push(text.slice(at, end))
+    at = end
+  }
+  offsets.push(text.length)
+  return { lines, offsets }
+}
+
+/**
+ * Splits a multi-line replacement at unchanged line boundaries without breaking apart
+ * ordinary single-line edits. Also narrows a pure prefix/suffix insertion or deletion
+ * at a line break (e.g. "body" -> "body\n\n# New").
+ */
+function lineDiff(a: string, b: string): Hunk[] {
+  if (a === b) return []
+  if (!a || !b) return [{ from: 0, to: a.length, insert: b }]
+  const sa = splitLines(a),
+    sb = splitLines(b)
+  const ids = new Map<string, number>()
+  let next = 0
+  const encode = (lines: string[]) => {
+    let out = ''
+    for (const line of lines) {
+      let code = ids.get(line)
+      if (code === undefined) {
+        if (next === 0xd800) next = 0xe000
+        if (next > 0xffff) return null
+        code = next++
+        ids.set(line, code)
+      }
+      out += String.fromCharCode(code)
+    }
+    return out
+  }
+  const ea = encode(sa.lines),
+    eb = encode(sb.lines)
+  if (ea === null || eb === null) return [{ from: 0, to: a.length, insert: b }]
+  return diff(ea, eb, { scanLimit: 500, timeout: 35 }).map((c) => {
+    const from = sa.offsets[c.fromA],
+      to = sa.offsets[c.toA]
+    const insert = b.slice(sb.offsets[c.fromB], sb.offsets[c.toB])
+    const old = a.slice(from, to)
+    if (!old || !insert) return { from, to, insert }
+    if (insert.startsWith(old) && insert[old.length] === '\n')
+      return { from: to, to, insert: insert.slice(old.length) }
+    if (insert.endsWith(old) && insert[insert.length - old.length - 1] === '\n')
+      return { from, to: from, insert: insert.slice(0, insert.length - old.length) }
+    if (old.startsWith(insert) && old[insert.length] === '\n')
+      return { from: from + insert.length, to, insert: '' }
+    if (old.endsWith(insert) && old[old.length - insert.length - 1] === '\n')
+      return { from, to: to - insert.length, insert: '' }
+    return { from, to, insert }
+  })
+}
+
+const rawSlice = (buf: BufferText, from: number, to: number) => buf.text.slice(buf.raw(from), buf.raw(to))
+
+function sameBreak(rawA: BufferText | undefined, rawB: BufferText | undefined, posA: number, posB: number) {
+  if (!rawA || !rawB) return true
+  if (
+    rawA.newline === '\n' &&
+    rawB.newline === '\n' &&
+    !rawA.text.includes('\r') &&
+    !rawB.text.includes('\r')
+  )
+    return true
+  return rawSlice(rawA, posA, posA + 1) === rawSlice(rawB, posB, posB + 1)
+}
+
+/**
+ * Slides pure insertions and deletions onto the rightmost line boundary inside their
+ * identical-result window, so a diff doesn't split a heading mark like "# " or encroach
+ * on the blank line of a collapsed section above.
+ */
+function alignHunks(a: string, b: string, hunks: Hunk[], rawA?: BufferText, rawB?: BufferText): Hunk[] {
+  const out: Hunk[] = []
+  let delta = 0
+  for (let i = 0; i < hunks.length; i++) {
+    const h = hunks[i]
+    const min = out.length ? out[out.length - 1].to : 0
+    const max = i + 1 < hunks.length ? hunks[i + 1].from : a.length
+    const prevDelta = delta
+    delta += h.insert.length - (h.to - h.from)
+    let next = h
+    if (h.from === h.to && h.insert.length > 0) {
+      const len = h.insert.length
+      const same = (pa: number, pb: number) =>
+        a[pa] === b[pb] && (a[pa] !== '\n' || sameBreak(rawA, rawB, pa, pb))
+      let lo = h.from,
+        hi = h.from
+      while (lo > min && same(lo - 1, lo - 1 + prevDelta + len)) lo--
+      while (hi < max && same(hi, hi + prevDelta)) hi++
+      for (let p = hi; p >= lo; p--) {
+        if ((p === 0 || a[p - 1] === '\n') && b[p + prevDelta + len - 1] === '\n') {
+          next = { from: p, to: p, insert: b.slice(p + prevDelta, p + prevDelta + len) }
+          break
+        }
+      }
+    } else if (h.from < h.to && h.insert.length === 0) {
+      const len = h.to - h.from
+      const same = (p1: number, p2: number) =>
+        a[p1] === a[p2] && (a[p1] !== '\n' || sameBreak(rawA, rawA, p1, p2))
+      let lo = h.from,
+        hi = h.from
+      while (lo > min && same(lo - 1, lo - 1 + len)) lo--
+      while (hi + len < max && same(hi, hi + len)) hi++
+      for (let p = hi; p >= lo; p--) {
+        if ((p === 0 || a[p - 1] === '\n') && a[p + len - 1] === '\n') {
+          next = { from: p, to: p + len, insert: '' }
+          break
+        }
+      }
+    }
+    out.push(next)
+  }
+  return out
+}
+
+function unchangedBreaksMatch(
+  current: BufferText,
+  source: BufferText,
+  fromA: number,
+  fromB: number,
+  oldLen: number,
+  hunks: Hunk[],
+) {
+  let prevA = 0,
+    prevB = 0
+  for (const h of hunks) {
+    const gap = h.from - prevA
+    if (
+      gap > 0 &&
+      rawSlice(current, fromA + prevA, fromA + h.from) !==
+        rawSlice(source, fromB + prevB, fromB + prevB + gap)
+    )
+      return false
+    prevA = h.to
+    prevB += gap + h.insert.length
+  }
+  const tail = oldLen - prevA
+  return (
+    tail <= 0 ||
+    rawSlice(current, fromA + prevA, fromA + oldLen) === rawSlice(source, fromB + prevB, fromB + prevB + tail)
+  )
+}
+
 export function changesBetween(before: string, after: string) {
   const a = normalize(before),
     b = normalize(after)
-  return ChangeSet.of(
-    diff(a, b, { scanLimit: 500, timeout: 35 }).map((c) => ({
-      from: c.fromA,
-      to: c.toA,
-      insert: b.slice(c.fromB, c.toB),
-    })),
-    a.length,
-  )
+  const raw = diff(a, b, { scanLimit: 500, timeout: 35 }).map((c) => ({
+    from: c.fromA,
+    to: c.toA,
+    insert: b.slice(c.fromB, c.toB),
+  }))
+  return ChangeSet.of(alignHunks(a, b, raw), a.length)
 }
 
 function unique(text: string, quote: string) {
@@ -216,11 +369,33 @@ export class Snapshots {
     }
     result += current.text.slice(end)
     if (result === current.text) return null
-    const edits = mapped.map((p) => ({
-      from: current.cm(p.from),
-      to: current.cm(p.to),
-      insert: p.replacement,
-    }))
-    return { mapped, edits, source: new BufferText(result, current.newline) }
+    const source = new BufferText(result, current.newline)
+    const docNorm = normalize(current.text),
+      resultNorm = normalize(result)
+    const hunks: Hunk[] = []
+    let rawShift = 0
+    for (const p of mapped) {
+      const fromA = current.cm(p.from),
+        toA = current.cm(p.to)
+      const fromB = source.cm(p.from + rawShift)
+      rawShift += p.replacement.length - (p.to - p.from)
+      const oldNorm = normalize(p.quote),
+        newNorm = normalize(p.replacement)
+      if (oldNorm === newNorm) {
+        hunks.push({ from: fromA, to: toA, insert: newNorm })
+        continue
+      }
+      const sub = lineDiff(oldNorm, newNorm)
+      const keepSplit =
+        (!p.quote.includes('\r') && !p.replacement.includes('\r')) ||
+        unchangedBreaksMatch(current, source, fromA, fromB, oldNorm.length, sub)
+      if (keepSplit) {
+        for (const h of sub) hunks.push({ from: fromA + h.from, to: fromA + h.to, insert: h.insert })
+      } else {
+        hunks.push({ from: fromA, to: toA, insert: newNorm })
+      }
+    }
+    const edits = alignHunks(docNorm, resultNorm, hunks, current, source)
+    return { mapped, edits, source }
   }
 }

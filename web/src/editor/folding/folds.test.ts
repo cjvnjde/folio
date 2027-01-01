@@ -4,6 +4,7 @@ import { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { collapsed, foldChanges, followFolds, longCodeAt, sectionTags, setOpen, shownSections } from './folds'
 import { formatSelection } from '../typing/format'
+import { BufferText, Snapshots, changesBetween } from '../text/buffer'
 import { formatting } from '../text/presentation'
 import { apply, backspace, del, editorState, show, type } from '../testing/testState'
 
@@ -162,6 +163,73 @@ describe('headings', () => {
     expect(hidden(apply(state, { changes, annotations: Transaction.remote.of(true) }))).toHaveLength(1)
   })
 
+  it('stay collapsed next to assistant edits that insert or delete sections between them', () => {
+    const text = '# One\n\na\n\n# Two\n\nb\n\n# Three\n\nc'
+    const folded = (source: string, titles: string[]) =>
+      titles.reduce((state, title) => set(state, title, false), editor(source))
+    const ai = (state: EditorState, quote: string, replacement: string, from?: number) => {
+      const doc = state.doc.toString()
+      const at = from ?? doc.indexOf(quote)
+      const prepared = new Snapshots().prepare(
+        doc,
+        [{ from: at, to: at + quote.length, quote, replacement }],
+        new BufferText(doc),
+      )!
+      return apply(state, { changes: prepared.edits, userEvent: 'input.ai' })
+    }
+    const base = folded('‸' + text, ['# One', '# Two', '# Three'])
+
+    // Context-padded patch_note targeting the next heading, the previous body, or both.
+    for (const [quote, replacement] of [
+      ['# Two', '# Mid\n\nm\n\n# Two'],
+      ['a\n\n# Two', 'a\n\n# Mid\n\nm\n\n# Two'],
+      ['a', 'a\n\n# Mid\n\nm'],
+    ]) {
+      expect(hidden(ai(base, quote, replacement))).toEqual(['\na\n', '\nb\n', '\nc'])
+    }
+
+    // Pure insertion after the previous section's last line (patch_note with after).
+    expect(hidden(ai(base, '', '\n# Mid\n\nm\n', text.indexOf('\n# Two')))).toEqual(['\na\n', '\nb\n', '\nc'])
+
+    // write_note Difference that splits inside the "# " heading prefix.
+    expect(hidden(ai(base, '', 'Mid\n\nm\n\n# ', text.indexOf('# Two') + 2))).toEqual([
+      '\na\n',
+      '\nb\n',
+      '\nc',
+    ])
+
+    // Deleting a middle section via a Difference split inside "# " leaves both neighbors collapsed.
+    expect(hidden(ai(base, 'Two\n\nb\n\n# ', '', text.indexOf('# Two') + 2))).toEqual(['\na\n', '\nc'])
+
+    // Editing a section's body using the next heading as context opens only the edited section.
+    expect(hidden(ai(base, 'a\n\n# Two', 'a\na2\n\n# Two'))).toEqual(['\nb\n', '\nc'])
+
+    // A whole-note write_note editing sections above and below leaves a middle folded heading closed.
+    expect(hidden(ai(base, 'a\n\n# Two\n\nb\n\n# Three\n\nc', 'a1\n\n# Two\n\nb\n\n# Three\n\nc1'))).toEqual([
+      '\nb\n',
+    ])
+
+    // Inserting a blank line + heading where there was no blank line keeps both neighbors collapsed,
+    // even when the caret sits at the start of the following heading.
+    const tight = folded('# One\n\na\n‸# Two\n\nb', ['# One', '# Two'])
+    expect(hidden(ai(tight, '# Two', '\n# Mid\n\nm\n\n# Two'))).toEqual(['\na\n', '\nb'])
+
+    // Appending a new section at the end of the note leaves the last collapsed heading closed.
+    const end = folded('‸# One\n\na', ['# One'])
+    expect(hidden(ai(end, '', '\n\n# Two\n\nb', end.doc.length))).toEqual(['\na\n'])
+
+    // Splitting a collapsed heading's body in the middle opens it so the moved text isn't hidden.
+    const split = folded('‸# One\n\na\nb', ['# One'])
+    expect(hidden(ai(split, 'a\nb', 'a\n\n# Two\n\nb'))).toEqual([])
+
+    // Remote sync inserting a heading between collapsed headings keeps both collapsed.
+    const remote = apply(base, {
+      changes: changesBetween(text, text.replace('# Two', '# Mid\n\nm\n\n# Two')),
+      annotations: Transaction.remote.of(true),
+    })
+    expect(hidden(remote)).toEqual(['\na\n', '\nb\n', '\nc'])
+  })
+
   it('show their text again once they are gone', () => {
     const state = set(editor('‸## One\n‸text\n\n## Two\n\nmore'), '## One', false)
     expect(hidden(cut(state))).toEqual([])
@@ -311,6 +379,24 @@ describe('collapsible blocks', () => {
     const one = block('One', 'text')
     expect(show(cut(editor(`${one}\n‸\nab‸cd`)))).toBe(`${one}\n\n‸cd`)
     expect(show(type(editor(`${one}\n‸\nab‸cd`), 'x'))).toBe(`${one}\n\nx‸cd`)
+  })
+
+  it('stay collapsed when the assistant inserts items or another block between them', () => {
+    const note = `${block('One', 'a')}\n\n${block('Two', 'b')}\n`
+    const state = editor(note + '‸')
+    const ai = (quote: string, replacement: string) => {
+      const from = note.indexOf(quote)
+      const prepared = new Snapshots().prepare(
+        note,
+        [{ from, to: from + quote.length, quote, replacement }],
+        new BufferText(note),
+      )!
+      return apply(state, { changes: prepared.edits, userEvent: 'input.ai' })
+    }
+    expect(hidden(ai('</details>\n\n<details>', '</details>\n\n- item\n\n<details>'))).toEqual(hidden(state))
+    expect(hidden(ai('<details><summary>Two', `${block('Mid', 'm')}\n\n<details><summary>Two`))).toHaveLength(
+      3,
+    )
   })
 })
 

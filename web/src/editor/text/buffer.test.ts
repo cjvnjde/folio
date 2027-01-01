@@ -257,4 +257,33 @@ describe('selection edits', () => {
       ),
     ).toBeNull()
   })
+
+  it('minimizes context-padded patches and aligns insertions to line boundaries while preserving mixed endings on undo', () => {
+    const text = '# 🏠 One\r\n\r\na\r\n\n# 🏠 Two\r\n\r\nb'
+    let state = editor(text)
+    const snapshots = new Snapshots()
+    const base = snapshots.capture(state.field(buffer))
+    const quote = '# 🏠 Two'
+    const from = text.indexOf(quote)
+    const edit = snapshots.prepare(
+      base,
+      [{ from, to: from + quote.length, quote, replacement: '# 🏡 Mid\r\n\r\nm\r\n\r\n# 🏠 Two' }],
+      state.field(buffer),
+    )!
+    // Insertion lands right before "# 🏠 Two" without touching the heading itself.
+    expect(edit.edits).toEqual([{ from: 13, to: 13, insert: '# 🏡 Mid\n\nm\n\n' }])
+    state = state.update({
+      changes: edit.edits,
+      effects: exact.of(edit.source),
+      annotations: isolateHistory.of('full'),
+    }).state
+    expect(state.field(buffer).text).toBe('# 🏠 One\r\n\r\na\r\n\n# 🏡 Mid\r\n\r\nm\r\n\r\n# 🏠 Two\r\n\r\nb')
+    undo({
+      state,
+      dispatch: (tr) => {
+        state = tr.state
+      },
+    })
+    expect(state.field(buffer).text).toBe(text)
+  })
 })
