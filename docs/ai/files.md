@@ -68,7 +68,7 @@ Each kind of file opens in its own form, on any device and without another progr
 | File | How it shows |
 | --- | --- |
 | Word (`.docx`) | As one text, like a note. **Contents** at the top lists its headings |
-| Excel (`.xlsx`) | As a table with the numbers of its rows. Choose another sheet below it |
+| Excel (`.xlsx`) | As a table with the numbers of its rows, and percentages and leading zeros as in Excel. Choose another sheet below it |
 | PowerPoint (`.pptx`) | One slide at a time, with all of them at the left and the speaker notes below. On a phone, they are below each other |
 | E-book (`.epub`) | One chapter at a time, with all of them at the left |
 

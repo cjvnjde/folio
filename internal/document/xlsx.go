@@ -148,7 +148,7 @@ func readXLSX(ctx context.Context, data []byte, opts XLSXOptions, look bool) (Do
 	if err != nil {
 		return Document{}, nil, err
 	}
-	dateStyles, err := parseXLSXDateStyles(z, stylesPath)
+	formats, err := parseXLSXFormats(z, stylesPath)
 	if err != nil {
 		return Document{}, nil, err
 	}
@@ -160,7 +160,7 @@ func readXLSX(ctx context.Context, data []byte, opts XLSXOptions, look bool) (Do
 		Sheets: sheetNames,
 	}
 
-	reader := &xlsxReader{sharedStrings: sharedStrings, dateStyles: dateStyles, date1904: date1904, rng: rng, formulas: opts.Formulas}
+	reader := &xlsxReader{sharedStrings: sharedStrings, formats: formats, date1904: date1904, rng: rng, formulas: opts.Formulas}
 	var parts []Part
 	places := maxLookPlaces
 	totalText := 0
@@ -387,7 +387,7 @@ func unescapeXLSX(text string) string {
 // xlsxReader reads the sheets of a workbook.
 type xlsxReader struct {
 	sharedStrings []string
-	dateStyles    []dateKind
+	formats       []*numberFormat // by the number of the style that a cell has
 	date1904      bool
 	rng           *cellRange // only these cells
 	formulas      bool
@@ -515,7 +515,7 @@ func (r *xlsxReader) row(dec *xml.Decoder, rowNum int) ([]xlsxCell, error) {
 			if !wanted {
 				continue
 			}
-			cell.value = decodeXLSXCellValue(cellType, styleIdx, rawVal, inlineStr, r.sharedStrings, r.dateStyles, r.date1904)
+			cell.value = r.value(cellType, styleIdx, rawVal, inlineStr)
 			if cell.value == "" && cell.formula == "" {
 				continue
 			}
@@ -570,21 +570,15 @@ func readXLSXCellBody(dec *xml.Decoder) (val, formula, shared, inlineStr string,
 	}
 }
 
-func decodeXLSXCellValue(
-	cellType string,
-	styleIdx int,
-	rawVal, inlineStr string,
-	sharedStrings []string,
-	dateStyles []dateKind,
-	date1904 bool,
-) string {
+// value is what a cell shows.
+func (r *xlsxReader) value(cellType string, styleIdx int, rawVal, inlineStr string) string {
 	switch cellType {
 	case "s":
 		idx, err := strconv.Atoi(strings.TrimSpace(rawVal))
-		if err != nil || idx < 0 || idx >= len(sharedStrings) {
+		if err != nil || idx < 0 || idx >= len(r.sharedStrings) {
 			return ""
 		}
-		return sharedStrings[idx]
+		return r.sharedStrings[idx]
 	case "inlineStr":
 		return inlineStr
 	case "str":
@@ -604,12 +598,11 @@ func decodeXLSXCellValue(
 		if trimmed == "" {
 			return ""
 		}
-		if styleIdx >= 0 && styleIdx < len(dateStyles) && dateStyles[styleIdx] != dateNone {
-			if serial, err := strconv.ParseFloat(trimmed, 64); err == nil {
-				return formatExcelDate(serial, dateStyles[styleIdx], date1904)
-			}
+		var format *numberFormat
+		if styleIdx >= 0 && styleIdx < len(r.formats) {
+			format = r.formats[styleIdx]
 		}
-		return formatXLSXNumber(trimmed)
+		return format.show(trimmed, r.date1904)
 	}
 }
 

@@ -7,27 +7,25 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-type dateKind uint8
+// numberFormat is how a cell shows its number, where that is not the number as it is in the file:
+// a date, a percentage, or a whole number with zeros before it. Every other format is nil.
+type numberFormat struct {
+	date dateKind
+	// sections are for the numbers from zero on, for those below it, and for zero. A format can have
+	// only the first one or two.
+	sections []formatSection
+}
 
-const (
-	dateNone dateKind = iota
-	dateOnly
-	timeOnly
-	dateTime
-	// A length of time, which can be longer than a day.
-	hours
-	minutes
-	seconds
-)
-
-var elapsedUnit = map[byte]dateKind{'h': hours, 'm': minutes, 's': seconds}
-
-func parseXLSXDateStyles(z *safeZip, stylesPath string) ([]dateKind, error) {
+// parseXLSXFormats gives the format of each style that a cell can have.
+func parseXLSXFormats(z *safeZip, stylesPath string) ([]*numberFormat, error) {
 	data, err := z.read(stylesPath)
 	if errors.Is(err, errMissingEntry) {
 		return nil, nil
@@ -35,8 +33,9 @@ func parseXLSXDateStyles(z *safeZip, stylesPath string) ([]dateKind, error) {
 	if err != nil {
 		return nil, err
 	}
-	customFmts := make(map[int]string)
-	var cellXfs []dateKind
+	codes := map[int]string{9: "0%", 10: "0.00%"} // These two are in every spreadsheet.
+	formats := make(map[int]*numberFormat)
+	var cellXfs []*numberFormat
 	inCellXfs := false
 
 	dec := xml.NewDecoder(bytes.NewReader(data))
@@ -53,14 +52,19 @@ func parseXLSXDateStyles(z *safeZip, stylesPath string) ([]dateKind, error) {
 			switch v.Name.Local {
 			case "numFmt":
 				if id, err := strconv.Atoi(xmlAttr(v, "numFmtId")); err == nil {
-					customFmts[id] = xmlAttr(v, "formatCode")
+					codes[id] = xmlAttr(v, "formatCode")
 				}
 			case "cellXfs":
 				inCellXfs = true
 			case "xf":
 				if inCellXfs {
 					id, _ := strconv.Atoi(xmlAttr(v, "numFmtId"))
-					cellXfs = append(cellXfs, classifyNumFmt(id, customFmts[id]))
+					format, known := formats[id]
+					if !known {
+						format = numberFormatOf(id, codes[id])
+						formats[id] = format
+					}
+					cellXfs = append(cellXfs, format)
 				}
 			}
 		case xml.EndElement:
@@ -70,6 +74,191 @@ func parseXLSXDateStyles(z *safeZip, stylesPath string) ([]dateKind, error) {
 		}
 	}
 }
+
+// maxFormatCode is how long a format can be in Excel. Each cell gets the texts in it.
+const maxFormatCode = 255
+
+func numberFormatOf(id int, code string) *numberFormat {
+	if date := classifyNumFmt(id, code); date != dateNone {
+		return &numberFormat{date: date}
+	}
+	if len(code) > maxFormatCode {
+		return nil
+	}
+	if sections := sectionsOf(code); slices.ContainsFunc(sections, func(s formatSection) bool { return s.ok }) {
+		return &numberFormat{sections: sections}
+	}
+	return nil
+}
+
+// show writes the number of a cell as the spreadsheet does.
+func (f *numberFormat) show(raw string, date1904 bool) string {
+	number := formatXLSXNumber(raw)
+	if f == nil {
+		return number
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return number
+	}
+	if f.date != dateNone {
+		return formatExcelDate(value, f.date, date1904)
+	}
+	// A spreadsheet doesn't know all digits of a larger number.
+	if !(math.Abs(value) < 1e15) {
+		return number
+	}
+	at := 0
+	switch {
+	case value < 0 && len(f.sections) > 1:
+		at = 1
+	case value == 0 && len(f.sections) > 2:
+		at = 2
+	}
+	section := f.sections[at]
+	text, ok := section.show(strings.TrimPrefix(number, "-"))
+	if !ok {
+		return number
+	}
+	// A section for numbers below zero has its own sign, such as -, ( or ▼. Without any, only its
+	// color tells them apart in the spreadsheet, and Folio shows no colors.
+	first := f.sections[0]
+	if value < 0 && (at == 0 || section.before == first.before && section.after == first.after) {
+		text = "-" + text
+	}
+	return text
+}
+
+// formatSection is a part of a format, such as the 0.00% in 0.00%;[Red]-0.00%.
+type formatSection struct {
+	ok            bool   // It is for a percentage or for zeros before a number.
+	before, after string // what stands around the digits, with the %
+	percent       bool
+	zeros         int  // how many digits there are at least before the point
+	grouped       bool // 1,234
+	point         bool
+	places, least int // how many digits there are behind the point, and how many of them stay if they are 0
+}
+
+var (
+	// A text, a sign as it is, a space as wide as a sign, a sign that fills the cell, a color or a
+	// condition, the digits, or any other sign.
+	formatToken = regexp.MustCompile(`(?s)"[^"]*"?|\\.|[_*].|\[[^\]]*\]?|[0#?.,]+|.`)
+	// What stands in brackets and doesn't show: a color, and the language of a format.
+	formatColor = regexp.MustCompile(`(?i)^\[(?:black|blue|cyan|green|magenta|red|white|yellow|color ?\d+|\$-[^\]]*)\]$`)
+)
+
+// sectionsOf takes a format apart. It gives none if conditions choose between the sections.
+func sectionsOf(code string) []formatSection {
+	var sections []formatSection
+	var section formatSection
+	digits, other := "", false // other is something that only a full spreadsheet can show.
+	literal := func(text string) {
+		if digits == "" {
+			section.before += text
+		} else {
+			section.after += text
+		}
+	}
+	finish := func() {
+		section.ok = !other && section.takeDigits(digits)
+		sections = append(sections, section)
+		section, digits, other = formatSection{}, "", false
+	}
+	for _, token := range formatToken.FindAllString(code, -1) {
+		switch first := token[0]; {
+		case token == ";":
+			finish()
+		case first == '"':
+			literal(strings.Trim(token, `"`))
+		case first == '\\' && len(token) > 1:
+			literal(token[1:])
+		case (first == '_' || first == '*') && len(token) > 1:
+		case first == '[':
+			if strings.ContainsAny(token, "<>=") {
+				return nil
+			}
+			other = other || !formatColor.MatchString(token)
+		case strings.IndexByte("0#?.,", first) >= 0:
+			other = other || digits != ""
+			digits = token
+		case first == '%':
+			other = other || section.percent
+			section.percent = true
+			literal(token)
+		// Dates, fractions, powers of ten, the word General and the text of a cell.
+		case first >= 'a' && first <= 'z', first >= 'A' && first <= 'Z', strings.IndexByte(`/@\_*`, first) >= 0:
+			other = true
+		default:
+			literal(token)
+		}
+	}
+	finish()
+	return sections
+}
+
+// takeDigits reads the places for digits, such as #,##0.0#, and tells whether the section is one
+// that Folio shows. Where a number has no digit, 0 shows a zero, # nothing and ? a space.
+func (s *formatSection) takeDigits(digits string) bool {
+	whole, places, point := strings.Cut(digits, ".")
+	// A comma behind the digits divides by 1000.
+	if strings.Trim(digits, ".,") == "" || strings.ContainsAny(places, ".,") || strings.Trim(whole, ",") != whole {
+		return false
+	}
+	all := strings.ReplaceAll(whole, ",", "")
+	if zero := strings.IndexByte(all, '0'); zero >= 0 {
+		s.zeros = len(all) - zero
+	}
+	s.grouped, s.point = all != whole, point
+	s.places, s.least = len(places), strings.LastIndexByte(places, '0')+1
+	// Without a %, only zeros and nothing else, such as those of a postal code.
+	return s.percent || s.zeros > 1 && s.zeros == len(digits) && s.before+s.after == ""
+}
+
+// show writes a number that isn't below zero. It is exact, because a spreadsheet rounds the digits
+// that it has and not the binary number behind them: 1.005 becomes 1.01.
+func (s formatSection) show(number string) (text string, ok bool) {
+	value, isNumber := new(big.Rat).SetString(number)
+	if !s.ok || !isNumber || !s.percent && !value.IsInt() {
+		return "", false
+	}
+	if s.percent {
+		value.Mul(value, big.NewRat(100, 1))
+	}
+	whole, places, _ := strings.Cut(value.FloatString(s.places), ".")
+	for len(places) > s.least && places[len(places)-1] == '0' {
+		places = places[:len(places)-1]
+	}
+	whole = strings.TrimLeft(whole, "0")
+	whole = strings.Repeat("0", max(0, s.zeros-len(whole))) + whole
+	if whole+places == "" {
+		return "", false // A format such as #% shows no digit of a 0.
+	}
+	if s.grouped {
+		for at := len(whole) - 3; at > 0; at -= 3 {
+			whole = whole[:at] + "," + whole[at:]
+		}
+	}
+	if s.point {
+		whole += "."
+	}
+	return strings.TrimSpace(s.before + whole + places + s.after), true
+}
+
+type dateKind uint8
+
+const (
+	dateNone dateKind = iota
+	dateOnly
+	timeOnly
+	dateTime
+	// A length of time, which can be longer than a day.
+	hours
+	minutes
+	seconds
+)
+
+var elapsedUnit = map[byte]dateKind{'h': hours, 'm': minutes, 's': seconds}
 
 func classifyNumFmt(id int, code string) dateKind {
 	switch {
