@@ -115,11 +115,11 @@ func xmlRelID(se xml.StartElement) string {
 	return xmlAttr(se, "id")
 }
 
-// readAlternate reads something that a file has in more than one form: a Choice for newer programs
-// and a Fallback for the others. It calls read inside the Choice, or else inside the Fallback, but
-// never for both, as that would give the same text twice.
+// readAlternate reads something that a file has in more than one form: a Choice or several for newer
+// programs, the best one first, and a Fallback for the others. It calls read only inside the first
+// form, as the others would give the same text again.
 func readAlternate(dec *xml.Decoder, read func() error) error {
-	hasChoice := false
+	taken := false
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -127,13 +127,10 @@ func readAlternate(dec *xml.Decoder, read func() error) error {
 		}
 		switch v := tok.(type) {
 		case xml.StartElement:
-			switch {
-			case v.Name.Local == "Choice":
-				hasChoice = true
+			if name := v.Name.Local; !taken && (name == "Choice" || name == "Fallback") {
+				taken = true
 				err = read()
-			case v.Name.Local == "Fallback" && !hasChoice:
-				err = read()
-			default:
+			} else {
 				err = skipElement(dec)
 			}
 			if err != nil {

@@ -512,7 +512,7 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets, look bool) (pptxLine
 	buNone := false
 	buAutoNum := false
 	buExplicit := false
-	hasChoice := false
+	taken := false // one of the forms of the same thing, as in readAlternate
 	var text lineText
 	if look {
 		text.look = &bytes.Buffer{}
@@ -579,11 +579,12 @@ func readDrawingMLParagraph(dec *xml.Decoder, allowBullets, look bool) (pptxLine
 				}
 				text.format(marks{})
 				text.add(formula)
-			case "Choice":
-				hasChoice = true
+			case "AlternateContent":
+				taken = false
 				depth++
-			case "Fallback":
-				if !hasChoice {
+			case "Choice", "Fallback":
+				if !taken {
+					taken = true
 					depth++
 				} else if err := skipElement(dec); err != nil {
 					return pptxLine{}, err
