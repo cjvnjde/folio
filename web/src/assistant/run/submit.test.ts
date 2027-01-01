@@ -18,6 +18,7 @@ import {
 import type { Book } from './book'
 import { drawOn } from './images'
 import { openFileNow } from '../../editor/parts/fullView'
+import { RecentEditors } from '../../editor/recent'
 import { left } from '../../lib/left'
 import { follow, run, RunError } from './run'
 import { chatEnd, chatPending, conversation, waiting, type PageState } from '../state/pageState'
@@ -1032,6 +1033,49 @@ describe('messages that wait', () => {
     expect(vi.mocked(run).mock.lastCall![0]).toMatchObject({ documentId: 'page', text: 'hello again' })
   })
 })
+
+it.each(['chat', 'comment'])(
+  'makes the changes of a %s that it took, also when the note is left just then',
+  async (kind) => {
+    const thread: Thread = {
+      id: 't',
+      documentId: 'page',
+      baseRevision: 1,
+      from: 0,
+      to: 5,
+      quote: 'hello',
+      visible: 'hello',
+      prefix: '',
+      suffix: ' world',
+      status: 'open',
+      updatedAt: '',
+      messages: [],
+    }
+    const { book, doc, vault, options } = workspace(note('hello world', { threads: [thread] }))
+    await book.open(doc.id)
+    let { text } = doc
+    Object.assign(options, { recent: new RecentEditors() })
+    Object.assign(vault, {
+      read: async () => ({ ...doc, text }),
+      editNote: async (_id: string, change: (text: string) => string) => void (text = change(text)),
+    })
+    vi.mocked(run).mockResolvedValue(capitalize)
+    vi.mocked(claimChanges).mockImplementationOnce(async () => {
+      vault.doc = note('other', { id: 'other', path: 'Other.md' })
+      await book.open('other')
+      return { taken: true }
+    })
+    if (kind === 'chat') {
+      book.prompt(doc.id, { text: 'Capitalize it' })
+      await book.send(doc.id)
+    } else {
+      book.input(doc.id, thread.id, 'Capitalize it')
+      await book.comment(doc.id, { thread })
+    }
+    expect(vi.mocked(reportOutcome).mock.lastCall![1]).toBe('applied')
+    expect(text).toBe('Hello world')
+  },
+)
 
 describe('browser UI actions', () => {
   it('runs UI actions when the chat is still active and skips them if the user left', async () => {

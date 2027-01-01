@@ -243,7 +243,9 @@ async function applyAnswer(
       await warmUp(book.props, doc.path, edited(text, there, thread))
     }
     const steps = actions.length ? await prepareWorkspace(() => book.props, actions, signal) : []
-    const props = request.current()
+    // The server gave the changes to this page, and nobody else makes them. So it also does when
+    // the owner has left the note meanwhile.
+    const props = book.isMounted ? book.props : undefined
     if (!props) throw new Error('The original note is no longer open.')
     const patches = validate(text, edits, limits)
     if (edits.length && !patches.length) throw new Error('Empty edit.')
