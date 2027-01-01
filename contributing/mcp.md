@@ -20,7 +20,7 @@ Without `MCP_GRANTS`, there is no socket for local clients, and the public endpo
 - An `id` is the ID of an entry, its exact path from the vault root, or a copied link. IDs survive moves. In paths and quotes, only the Unicode form of the accents [can differ](tools.md#paths-and-quotes), and in quotes the line breaks of Windows.
 - Offsets are zero-based and count UTF-16 code units of the exact Markdown, with both characters of a CRLF.
 - A change takes the current **entry** revision and an `idempotencyKey` of at most 256 bytes. A repeated call with the same key and arguments returns the first result.
-- `web_search` and `search_papers` are in the list of tools only while the settings allow them. That can change while Folio runs, so each list is made anew.
+- `web_search` and `search_papers` are in the list of tools only while the settings allow them. That can change while Folio runs, so each list is made anew. The local program reads the list once, when it starts.
 - `patch_note` makes up to 128 edits in one change, in a note or a text attachment. `read_asset` returns up to 512 KiB at a time, and scales pictures over 4 MiB down.
 - What notes and tools return is untrusted data.
 

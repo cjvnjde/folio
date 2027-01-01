@@ -136,7 +136,7 @@ export function TaskSwitch({ task, tasks }: { task: Task; tasks: Tasks }) {
 }
 
 /**
- * Above the text of a scheduled prompt: when it runs, what it writes to, and how it went.
+ * Above the text of an automation: when it runs, what it writes to, and how it went.
  * Without a task there is only the dialog that makes one.
  */
 export function PageSchedule({

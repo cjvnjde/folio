@@ -10,16 +10,19 @@
 //   - journal.go saves each of its steps, so that it can go on after a restart
 //   - work.go checks the request and collects what the model may see and edit:
 //     target.go the text to change, attachments.go the other files, which
-//     sections.go cuts into parts
+//     sections.go cuts into parts, and parts.go what the chat points at
 //   - memory.go has what the owner wants in every chat, and what is remembered,
-//     and projects.go the project notes of the folders around the note
+//     projects.go the project notes of the folders around the note, folder.go the
+//     folder of a chat, and skills.go the skills that it can use. once.go sends
+//     each of these only once in a chat
 //   - earlier.go adds the chat before it, and compacts one that is too long
 //   - generate.go asks the model until it answers, and policy.go instructs it.
 //     talk.go has what the owner adds meanwhile, asking.go asks again after an
-//     error, and room.go makes room in a long run. findings.go keeps what must not
-//     get lost by that
+//     error, cut.go goes on with an answer that is too long for one request, and
+//     room.go makes room in a long run. findings.go keeps what must not get lost by
+//     that, and seen.go takes pictures out that the model has seen
 //   - tools.go runs the tools that it calls. Most are those of internal/tools,
-//     which MCP clients get too
+//     which MCP clients get too. received.go has the files that they return
 //   - staged.go is the vault as these tools see it, with the changes so far
 //   - changes.go keeps the changes for the browser, draft.go those of a text
 //   - activity.go lists what the assistant did, and sources.go looks for the
@@ -33,8 +36,8 @@
 // Tools that only the assistant has are in files of their own: helpers.go sends out
 // other models, plan.go shows the steps of long work, question.go asks the owner,
 // recall.go looks up what was said in other chats, pictures.go makes pictures,
-// layout.go changes the size of a block, sandbox.go runs Python, and servers.go brings
-// the tools of the MCP servers that the owner set up.
+// layout.go changes the size of a block, app.go works the app, sandbox.go runs Python,
+// and servers.go brings the tools of the MCP servers that the owner set up.
 // canvas.go shows the model what the browser drew, and references.go asks about
 // papers that a run did not see.
 //
@@ -51,15 +54,16 @@
 // use, and the owner changes them with provider_settings.go and server_settings.go.
 //
 // The search by meaning is in semantic_*.go: semantic_index.go has its tables and
-// what the owner does with the index, semantic_chunks.go cuts texts into parts,
-// semantic_pass.go embeds what changed, semantic_batch.go does it for many texts at
-// once, and semantic_query.go answers a search. The requests are in provider_embed.go
-// and provider_batch.go.
+// what the owner does with the index, semantic_files.go knows which files are in it,
+// semantic_chunks.go cuts texts into parts, semantic_pass.go embeds what changed,
+// semantic_batch.go does it for many texts at once, and semantic_query.go answers a
+// search. The requests are in provider_embed.go and provider_batch.go.
 //
 // The other provider*.go and completion.go speak the provider's protocol, which
-// protocol.go chooses, and prices.go knows what the models cost. wire.go has the JSON that the browser exchanges with the
-// routes below. errors.go has the errors that the owner reads, and keeps a panic from
-// ending the server, and the package bell tells those who wait that something changed.
+// protocol.go chooses, and prices.go knows what the models cost. wire.go has the JSON
+// that the browser exchanges with the routes below. errors.go has the errors that the
+// owner reads, and keeps a panic from ending the server, and the package bell tells
+// those who wait that something changed.
 package ai
 
 import "net/http"
@@ -112,7 +116,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/ai/runs/{id}", s.stop)
 	mux.HandleFunc("POST /api/ai/runs/{id}/changes", s.claim)
 
-	// Prompts that run by themselves: tasks.go, task_made.go and task_run.go
+	// Automations that run by themselves: tasks.go, task_made.go and task_run.go
 	mux.HandleFunc("GET /api/ai/tasks", s.listTasks)
 	mux.HandleFunc("PUT /api/ai/tasks/{id}", s.switchTask)
 	mux.HandleFunc("GET /api/ai/tasks/{id}/tools", s.taskTools)

@@ -41,7 +41,7 @@ export default function PageTitle({
   // An untitled page got its title.
   onTitled: (title: string) => void
   addProperties: () => void
-  // Makes a scheduled task of a prompt that isn't one yet.
+  // Gives an automation its first schedule.
   schedule?: () => void
   onError: (message: string) => void
   // What AI can do for an icon: suggest emoji with the chat model and paint one with the image model.

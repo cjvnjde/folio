@@ -334,7 +334,7 @@ func (s *Service) projectsOf(t templates.Task) map[string]int64 {
 
 // ownProjects tells whether the owner made all changes of the project notes of a task since
 // some versions, also with the assistant unless it has to ask first. A run follows these
-// notes like its prompt.
+// notes like its own text.
 func (s *Service) ownProjects(t templates.Task, now, since map[string]int64) (bool, error) {
 	own, err := s.ownSources()
 	if err != nil {

@@ -190,7 +190,7 @@ Coding assistants work in the same way: a file that they read stays in the chat,
 
 ### Project notes
 
-A note with the name `Project` makes its folder a project: the name is all there is, no property and no table. [projects.go](../internal/templates/projects.go) and [projects.ts](../web/src/vault/projects.ts) have the same rule. Case and an emoji in front make no difference, and notes in `Templates` and `Prompts` never count. The text is free: Folio looks for no headings in it, and a new one is empty. Only the hint of the editor in [displayMode.ts](../web/src/editor/displayMode.ts) says what to write.
+A note with the name `Project` makes its folder a project: the name is all there is, no property and no table. [projects.go](../internal/templates/projects.go) and [projects.ts](../web/src/vault/projects.ts) have the same rule. Case and an emoji in front make no difference, and notes in `Templates`, `Skills` and `Automations` never count. The text is free: Folio looks for no headings in it, and a new one is empty. Only the hint of the editor in [displayMode.ts](../web/src/editor/displayMode.ts) says what to write.
 
 In the file tree, the folder stands for its project note, which has no row of its own: `rowPath` in [tree.ts](../web/src/navigation/tree.ts) says which row an entry has. Only one at the root has a row.
 
@@ -800,12 +800,12 @@ An automation (scheduled task) is a note in the hidden `Automations` folder ([Au
 | File | What it does |
 | --- | --- |
 | [schedule.go](../internal/schedule/schedule.go) | Reads a schedule in words, and finds the next time. The web app has the same words in [schedule.ts](../web/src/tasks/schedule.ts), only for its dialog. |
-| [templates/tasks.go](../internal/templates/tasks.go) | Reads the task in a note, and its **terms**: a hash over the prompt, the schedule, the target and the servers. |
+| [templates/tasks.go](../internal/templates/tasks.go) | Reads the task in a note, and its **terms**: a hash over its text, the schedule, the target and the servers. |
 | [tasks.go](../internal/ai/tasks.go) | What the owner agreed to, and the routes. |
 | [task_made.go](../internal/ai/task_made.go) | Turns on what the assistant made for the owner. |
 | [task_run.go](../internal/ai/task_run.go) | Starts runs at their time and keeps their results. |
 | [task_changes.go](../internal/ai/task_changes.go) | Lets a run change its target and nothing else. |
-| [web/src/tasks](../web/src/tasks/) | The strip above a prompt, the dialog, the list and the cards in the chat. |
+| [web/src/tasks](../web/src/tasks/) | The strip above an automation, the dialog, the list and the cards in the chat. |
 
 **The agreement.** A note can come from an import, from Git, an agent or the assistant, so it never says whether its task is on. The table `ai_tasks` in `state/app.sqlite` does, with the terms, the revision of the note, the tools that the owner allowed and the last result. `PUT /api/ai/tasks/{id}` turns one on. It needs the `hash` of the note as the owner sees it, and returns 409 for any other.
 
@@ -813,7 +813,7 @@ The only other way is in [task_made.go](../internal/ai/task_made.go), for a task
 
 A task runs only while its note has the terms of the agreement. When they differ, `ownerChanged` walks through the history of the note. If every revision that changed the terms has the source `browser`, the owner made the change, and the agreement moves along. Otherwise the task is paused. That is why the browser marks its operations with `assisted` when they do what the assistant proposed: they get the source `assistant`. An unsent edit of the assistant is never merged with one of the owner in the outbox. What Git or an agent changed is a revision of its own, so a later edit of the owner can't hide it.
 
-A run follows the [project notes](#project-notes) around its target like its prompt. So the agreement has their versions too, and `ownProjects` looks at every change since then. One of the assistant counts as the owner's, except with `askFirst`. For any other the task pauses with `project`. When the target is a page, the same goes for the [instructions](#instructions-of-a-note) in it: the agreement has their hash, `ownNote` looks at the changes, and the task pauses with `note`.
+A run follows the [project notes](#project-notes) around its target like its prompt. So the agreement has their versions too, and `ownProjects` looks at every change since then. One of the assistant counts as the owner's, except with `askFirst`. For any other the task pauses with `project`. A run can use every skill, so the notes in `Skills` are treated the same way with `skillsOf` and `ownSkills`, and the task pauses with `skill`. When the target is a page, the same goes for the [instructions](#instructions-of-a-note) in it: the agreement has their hash, `ownNote` looks at the changes, and the task pauses with `note`.
 
 **A run** is `generate` with other instructions, in `taskPolicy` of [policy.go](../internal/ai/policy.go). It has the model of a normal question, two hours, and takes one of the 16 places.
 
