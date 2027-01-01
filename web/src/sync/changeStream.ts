@@ -73,6 +73,8 @@ export class ChangeStream {
 
   private connect(over: AbortSignal) {
     return new Promise<boolean>((done) => {
+      // The page stopped while it took the turn of another tab.
+      if (over.aborted) return done(false)
       const source = (this.source = changeEvents())
       const end = (refused: boolean) => {
         source.close()

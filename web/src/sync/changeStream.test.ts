@@ -71,6 +71,23 @@ it('takes the connection of a tab that the browser froze', async () => {
   await hears(second, 'message')
 })
 
+it('opens no connection when it closes while it takes that of a frozen tab', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  void freeze('closing').catch(() => {})
+  const second = tab('closing')
+  const request = navigator.locks.request.bind(navigator.locks) as (...of: unknown[]) => Promise<unknown>
+  const steals = vi.spyOn(navigator.locks, 'request').mockImplementation(((...of: unknown[]) => {
+    if ((of[1] as LockOptions).steal) second.close()
+    return request(...of)
+  }) as typeof navigator.locks.request)
+  await vi.advanceTimersByTimeAsync(6000)
+  vi.useRealTimers()
+  await vi.waitFor(async () => expect((await navigator.locks.query()).held).toEqual([]))
+  expect(steals.mock.calls.some(([, options]) => (options as LockOptions).steal)).toBe(true)
+  steals.mockRestore()
+  expect(connections()).toEqual([])
+})
+
 it('gives its connection up when another tab took it, and hears through that one', async () => {
   const first = tab('woken')
   await connected(1)
