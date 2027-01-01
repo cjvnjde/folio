@@ -336,7 +336,7 @@ type place struct {
 	New  bool   `json:"new,omitzero"`
 }
 
-// prepareTask makes a run of a saved prompt. It has no open page, no chat and
+// prepareTask makes a run of an automation. It has no open page, no chat and
 // nobody who answers, and the same limits as a message of the owner.
 func (s *Service) prepareTask(p plan, allow []ServerTool, now time.Time) (*work, error) {
 	q := RunRequest{ID: "task-" + rand.Text(), Prompt: p.Text(s.docs, now), Servers: p.Servers, DocumentID: p.target.entry.ID}

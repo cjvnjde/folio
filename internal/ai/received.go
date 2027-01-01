@@ -149,7 +149,7 @@ var saveFile = tools.Define(tools.Tool{
 
 func (r recorder) saveFile(c *tools.Call, from, name string) (tools.Fields, error) {
 	if tools.OnTheWeb(from) {
-		// Before there was download, this took addresses. Saved prompts can still say so.
+		// Before there was download, this took addresses. Older instructions of the owner can still say so.
 		return c.Download(from, "", name)
 	}
 	id := strings.TrimSpace(from)

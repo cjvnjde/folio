@@ -8,7 +8,7 @@ import { file, note, workspace } from '../testing'
 import { paste, press, typeInto } from '../field/testingField'
 import { Threads } from './Threads'
 
-/** An open comment beside its passage. `saved` has the texts of the saved prompts by path. */
+/** An open comment beside its passage. `saved` has the texts of the skills by path. */
 async function comment(saved: Record<string, string> = {}, plans = 0) {
   const doc = note('hello world')
   const many = Array.from({ length: plans }, (_, i) => file(`Plan ${i}.md`))

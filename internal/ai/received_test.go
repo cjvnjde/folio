@@ -245,8 +245,8 @@ func onTheWeb(s *Service, texts map[string]string) *theWeb {
 	return web
 }
 
-// Many servers give only the address of a sound or picture. A saved prompt from before
-// there was download can say that save_file takes it.
+// Many servers give only the address of a sound or picture. An instruction from
+// before there was download can say that save_file takes it.
 func TestSavingAFileFromAnAddress(t *testing.T) {
 	const address = "https://words.example/uk/arch.mp3"
 	step := 0

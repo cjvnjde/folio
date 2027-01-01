@@ -1229,7 +1229,7 @@ type NextWords struct {
 	Words string `json:"words"`
 }
 
-// Task is a saved prompt with a schedule, as its note and the server have it.
+// Task is an automation with a schedule, as its note and the server have it.
 type Task struct {
 	// ID is that of the note.
 	ID   string `json:"id"`

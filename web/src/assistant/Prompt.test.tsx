@@ -30,7 +30,7 @@ vi.mock('../voice/sound', () => ({
 const input = createRef<HTMLElement>()
 const insertPart = createRef<(part: Quoted) => void>()
 
-/** The prompt of a page. `saved` has the texts of the saved prompts by path. */
+/** The prompt of a page. `saved` has the texts of the skills by path. */
 async function prompt(saved: Record<string, string> = {}, servers: ServerInfo[] = [], text = 'hello world') {
   const doc = note(text)
   const entries = [doc, file('Plan.md'), file('Trip.md'), ...Object.keys(saved).map((path) => file(path))]

@@ -300,7 +300,7 @@ export async function suggestWords(body: wire.WordsRequest, signal?: AbortSignal
 
 const task = (id: string) => `/api/ai/tasks/${encodeURIComponent(id)}`
 
-// The saved prompts that have a schedule, and how their last runs went.
+// The automations that have a schedule, and how their last runs went.
 export function getTasks() {
   return json<wire.TaskList>('/api/ai/tasks')
 }

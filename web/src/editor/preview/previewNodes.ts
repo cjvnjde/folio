@@ -293,7 +293,7 @@ const blank: Draw = (page, node) => {
   const { from, to } = node
   const { main } = page.state.selection
   const selected = main.from === from && main.to === to
-  // The words of a blank in a template or a saved prompt are ordinary text.
+  // The words of a blank in a template, a skill or an automation are ordinary text.
   const kept = (!page.message || page.cell) && keepsBlanks(page.host.props.doc.path)
   if (!kept && page.live && (selected || !page.active(from, to)))
     page.replace(from, to, new BlankWidget(blankAt(page.text(node), 0)![1], selected))

@@ -1625,7 +1625,7 @@ export interface NextWords {
   words: string
 }
 /**
- * Task is a saved prompt with a schedule, as its note and the server have it.
+ * Task is an automation with a schedule, as its note and the server have it.
  */
 export interface Task {
   /**
