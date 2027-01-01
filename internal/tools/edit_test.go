@@ -946,6 +946,24 @@ func TestAnchorsOfOlderChats(t *testing.T) {
 	}
 }
 
+// A model repeats the anchors of what it read, also that of a blank line, which then is all there is of it.
+func TestARepeatedAnchorKeepsItsBlankLine(t *testing.T) {
+	const text = "one\ntwo\n\nfour\n"
+	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Blank.md", Kind: vault.KindNote}, Text: text}
+	at := func(n int) string { return fmt.Sprintf("%d#%s", n, splitDocLines(text)[n-1].hash) }
+	for _, tc := range []struct{ edit, want string }{
+		{`"start":"` + at(2) + `","end":"` + at(3) + `","replacement":"` + at(2) + `|TWO\n` + at(3) + `|"`, "one\nTWO\n\nfour\n"},
+		{`"start":"` + at(2) + `","end":"` + at(3) + `","replacement":"` + at(2) + `|TWO\n` + at(3) + `|\n"`, "one\nTWO\n\nfour\n"},
+		{`"start":"` + at(3) + `","replacement":"` + at(3) + `|"`, text},
+		{`"start":"` + at(2) + `","end":"` + at(3) + `","replacement":"TWO\n"`, "one\nTWO\nfour\n"},
+		{`"start":"` + at(2) + `","end":"` + at(3) + `","replacement":""`, "one\nfour\n"},
+	} {
+		if got, err := runPatch(t, doc, nil, `{"id":"n1","edits":[{`+tc.edit+`}]}`); err != nil || got != tc.want {
+			t.Errorf("%s\ngot %q, %v, want %q", tc.edit, got, err, tc.want)
+		}
+	}
+}
+
 func TestAdjacentEditsInOnePatch(t *testing.T) {
 	text := "one\ntwo\nthree\n"
 	doc := vault.Document{Entry: vault.Entry{ID: "n1", Path: "Adj.md", Kind: vault.KindNote}, Text: text}

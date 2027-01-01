@@ -245,6 +245,17 @@ func stripLeakedAnchors(docText string, lines []docLine, text string, targetLine
 	return b.String(), changed
 }
 
+// newLines are the lines that a model gives for a place, without anchors that it repeated and without
+// the line break at their end, which it may write or not.
+func newLines(docText string, lines []docLine, text string, targetLines ...int) string {
+	stripped, _ := stripLeakedAnchors(docText, lines, text, targetLines...)
+	if trimOneTrailingEOL(text) == text {
+		// A break at the end comes from a blank line, of which only the anchor was there.
+		return stripped
+	}
+	return trimOneTrailingEOL(stripped)
+}
+
 // resolveAnchorRange resolves a start (and optional inclusive end) line-hash edit
 // into an exact byte Edit, strictly enforcing selection scope and EOL preservation.
 func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw, endRaw, replacement string) (Edit, error) {
@@ -284,7 +295,7 @@ func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw,
 	for n := sLine; n <= min(eLine, sLine+128); n++ {
 		targets = append(targets, n)
 	}
-	rep, _ := stripLeakedAnchors(doc.Text, lines, replacement, targets...)
+	rep := newLines(doc.Text, lines, replacement, targets...)
 	if doc.Kind == vault.KindAsset {
 		rep = strings.TrimPrefix(rep, "\ufeff")
 	}
@@ -293,7 +304,7 @@ func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw,
 	if doc.Kind == vault.KindAsset && sLine == 1 && strings.HasPrefix(doc.Text, "\ufeff") {
 		from = len("\ufeff")
 	}
-	if rep == "" {
+	if replacement == "" {
 		// Deletion removes the full line(s) including their line endings.
 		span := Span{From: from, To: lines[eLine-1].end}
 		if spans != nil && !within(spans, span) {
@@ -309,8 +320,6 @@ func (c *Call) resolveAnchorRange(doc vault.Document, lines []docLine, startRaw,
 		return Edit{Span: span, Text: ""}, nil
 	}
 
-	// Models may or may not include a single trailing newline for the last replaced line.
-	rep = trimOneTrailingEOL(rep)
 	span := Span{From: from, To: lines[eLine-1].bodyEnd}
 	if spans != nil && !within(spans, span) {
 		return Edit{}, errOutside
@@ -431,11 +440,11 @@ func (c *Call) resolveAnchorAfter(doc vault.Document, lines []docLine, afterRaw,
 			at = len("\ufeff")
 		}
 		targetLine := 1 + strings.Count(doc.Text[:at], "\n")
-		rep, _ := stripLeakedAnchors(doc.Text, lines, replacement, targetLine)
+		rep := newLines(doc.Text, lines, replacement, targetLine)
 		if doc.Kind == vault.KindAsset {
 			rep = strings.TrimPrefix(rep, "\ufeff")
 		}
-		rep = withEOL(trimOneTrailingEOL(rep), eol)
+		rep = withEOL(rep, eol)
 		if spans != nil && !within(spans, Span{at, at}) {
 			return Edit{}, errOutside
 		}
@@ -460,11 +469,11 @@ func (c *Call) resolveAnchorAfter(doc vault.Document, lines []docLine, afterRaw,
 	if ln.end > ln.bodyEnd {
 		eol = doc.Text[ln.bodyEnd:ln.end]
 	}
-	rep, _ := stripLeakedAnchors(doc.Text, lines, replacement, aLine)
+	rep := newLines(doc.Text, lines, replacement, aLine)
 	if doc.Kind == vault.KindAsset {
 		rep = strings.TrimPrefix(rep, "\ufeff")
 	}
-	rep = withEOL(trimOneTrailingEOL(rep), eol)
+	rep = withEOL(rep, eol)
 
 	// Line must be inside editable scope.
 	if spans != nil && !within(spans, Span{ln.start, ln.bodyEnd}) && !within(spans, Span{ln.end, ln.end}) {
