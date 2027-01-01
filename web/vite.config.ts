@@ -191,6 +191,10 @@ export default defineConfig({
   // Long enough for a busy machine: the limit is for tests that hang, not for slow ones.
   test: {
     testTimeout: 30_000,
+    // MathLive has nothing for Node. The tests get what a browser does.
+    alias: [
+      { find: /^mathlive$/, replacement: join(import.meta.dirname, 'node_modules/mathlive/mathlive.mjs') },
+    ],
     setupFiles: ['src/testWaiting.ts', 'src/editor/testing/testParser.ts'],
     // A test about distances reads the style sheet. All others get an empty one.
     css: { include: /\.css\?raw$/ },

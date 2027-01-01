@@ -222,7 +222,7 @@ export class EquationEditor {
     this.gaps = countGaps(field.value)
     this.set({
       latex: false,
-      visual: fits(this.source, field.macros),
+      visual: fits(this.source, field),
       words: false,
       matrix: this.hasMatrix(),
     })

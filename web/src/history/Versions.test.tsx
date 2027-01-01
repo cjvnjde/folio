@@ -107,7 +107,8 @@ it('says that nothing used a file only where that moved it to the trash', async 
 })
 
 it('says so when two texts differ too much to mark the changes', async () => {
-  const history = await open(version(2, 'one\ntwo\n'), version(1, 'three\n'))
+  // Only lines that are in both texts have to be searched for.
+  const history = await open(version(2, 'one\ntwo\n'), version(1, 'two\none\n'))
   // The comparison has a third of a second, which is over at once here.
   let now = 0
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1000))
@@ -116,7 +117,7 @@ it('says so when two texts differ too much to mark the changes', async () => {
   expect(previewHost.querySelector('article p')?.textContent).toBe(
     'The two texts differ too much to mark the changes.',
   )
-  expect(previewHost.querySelector('pre')!.textContent).toBe('three\n')
+  expect(previewHost.querySelector('pre')!.textContent).toBe('two\none\n')
   expect(previewHost.querySelector('ins, del')).toBeNull()
 })
 

@@ -1,5 +1,5 @@
-import { convertLatexToMarkup } from 'mathlive'
 import { ChevronDown, CodeXml } from 'lucide-react'
+import { MathSpanElement } from 'mathlive'
 import { useState, useSyncExternalStore } from 'react'
 import type { EquationEditor, Resize } from './equationEditor'
 import { basics, matrices, menus, type Part } from './equationSymbols'
@@ -11,19 +11,21 @@ const sizes: [Resize, string][] = [
   ['removeColumn', '− Column'],
 ]
 
-// How a part looks on its button, with boxes for what goes into it.
+// How a part looks on its button, with boxes for what goes into it. MathLive only draws in an
+// element of its own. That one waits until it is in sight, and the styles of the page end at it, so
+// only its picture goes into the page.
 const faces = new Map<string, string>()
 function face(latex: string) {
   let html = faces.get(latex)
   if (!html) {
-    html = convertLatexToMarkup(
-      latex
-        .replace('\\text{#?}', '\\text{abc}')
-        .replace(/#[@?]/g, '\\square ')
-        .replace(/^\\(frac|binom)/, '\\d$1')
-        .replace(/^\\(sum|prod|bigcup|bigcap)/, '\\$1\\nolimits'),
-      { defaultMode: 'inline-math' },
-    )
+    const drawn = new MathSpanElement()
+    drawn.textContent = latex
+      .replace('\\text{#?}', '\\text{abc}')
+      .replace(/#[@?]/g, '\\square ')
+      .replace(/^\\(frac|binom)/, '\\d$1')
+      .replace(/^\\(sum|prod|bigcup|bigcap)/, '\\$1\\nolimits')
+    drawn.render()
+    html = drawn.shadowRoot?.querySelector('[part=render]')?.innerHTML ?? ''
     faces.set(latex, html)
   }
   return { __html: html }

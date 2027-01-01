@@ -1,22 +1,15 @@
 // @vitest-environment jsdom
-import '../testing/testDom'
+import './testing'
 import { EditorView } from '@codemirror/view'
 import type { MathfieldElement } from 'mathlive'
+import { createElement } from 'react'
+import { flushSync } from 'react-dom'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { renderNow } from '../parts/reactWidget'
 import { editorState } from '../testing/testState'
+import { basics, menus } from './equationSymbols'
+import type { EquationEditor } from './equationEditor'
 import { editEquation } from './equationWidget'
-
-// Node gets a build of MathLive without the field.
-vi.mock('mathlive', () => vi.importActual('../../../node_modules/mathlive/mathlive.mjs'))
-// jsdom loads no fonts and scrolls nowhere.
-vi.stubGlobal(
-  'FontFace',
-  class {
-    load = async () => this
-  },
-)
-Element.prototype.scroll = () => {}
-Object.defineProperty(document, 'fonts', { value: Object.assign([], { add() {}, ready: Promise.resolve() }) })
 
 /** Opens the equation of a note. */
 async function open(markdown: string) {
@@ -62,4 +55,22 @@ it('writes every edit, and the LaTeX of the note again when an edit is taken bac
   expect(text()).toBe(markdown)
   await leave()
   expect(text()).toBe(markdown)
+})
+
+it('draws each part on its button', async () => {
+  // MathLive tells that it has no MathML for a line above, which nobody needs here.
+  vi.spyOn(console, 'info').mockImplementation(() => {})
+  const { EquationTools } = await import('./EquationTools')
+  const host = document.createElement('div')
+  const state = { latex: false, visual: true, words: false, matrix: false }
+  const editor = { subscribe: () => () => {}, getState: () => state }
+  renderNow(host, createElement(EquationTools, { editor: editor as unknown as EquationEditor }))
+  for (const { name } of menus) {
+    const menu = host.querySelector<HTMLElement>(`[aria-label="${name}"]`)!
+    flushSync(() => menu.click())
+    const buttons = host.querySelectorAll('.edit-row > button:not(:last-child), .equation-grid button')
+    expect(buttons.length).toBeGreaterThan(basics.length + menus.length)
+    for (const button of buttons)
+      expect(button.querySelector('.ML__latex')?.textContent, button.ariaLabel!).toBeTruthy()
+  }
 })

@@ -96,7 +96,7 @@ describe('a section of a note', () => {
 
 it.each([
   ['in a quote', '| A | B |\n> | - | - |\n> | 1 | 2 |'],
-  ['in a nested quote', 'A | B\n> >- | -\n> >1 | 2'],
+  ['in a nested quote', 'A | B\n> >-- | --\n> >1 | 2'],
   ['in a list that is indented by a tab', '| A | B |\n\t| - | - |\n\t| 1 | 2 |'],
   ['deep in a list', '| A | B |\n      | - | - |\n      | 1 | 2 |'],
 ])('draws a table %s', async (_, source) => {

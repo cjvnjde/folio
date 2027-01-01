@@ -1,4 +1,4 @@
-import { validateLatex, type MacroDictionary } from 'mathlive'
+import type { MacroDictionary, MathfieldElement } from 'mathlive'
 import { missing } from './equation'
 
 // The formula field and the note don't write everything the same way. The field
@@ -120,6 +120,6 @@ const lost = [
   /\\begin\{[a-zA-Z]*matrix\*\}\s*\[/,
 ]
 
-/** Whether the field can show this LaTeX without losing any of it. */
-export const fits = (source: string, macros: MacroDictionary) =>
-  !lost.some((part) => part.test(source)) && !validateLatex(source, { macros }).length
+/** Whether the field, which has just got this LaTeX, can show it without losing any of it. */
+export const fits = (source: string, field: Pick<MathfieldElement, 'errors'>) =>
+  !lost.some((part) => part.test(source)) && !field.errors.length

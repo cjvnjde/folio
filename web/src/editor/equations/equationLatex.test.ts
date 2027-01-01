@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { countGaps, fits, fromField, readable, toField, withMacros } from './equationLatex'
+import { countGaps, fromField, readable, toField } from './equationLatex'
+import { fitsField } from './testing'
 
 describe('LaTeX of the formula field', () => {
   it('says what is missing in a way that every Markdown app shows', () => {
@@ -52,12 +54,11 @@ describe('LaTeX of the formula field', () => {
 })
 
 describe('what the formula field can show', () => {
-  const macros = withMacros({})
-
   it.each([
     'x^2',
     '\\frac{\\square}{2}',
     '\\dots',
+    '\\sum_{\\substack{i<j\\\\j<n}}',
     '\\begin{cases}a & b\\\\ c & d\\end{cases}',
     '5\\%',
     '\\boldsymbol{\\beta}x',
@@ -68,12 +69,14 @@ describe('what the formula field can show', () => {
     '\\mathrm{km\\,h^{-1}}',
     '\\textcolor{red}{x}',
     '\\begin{pmatrix*}a & b\\end{pmatrix*}',
-  ])('takes %s', (latex) => expect(fits(latex, macros)).toBe(true))
+  ])('takes %s', (latex) => expect(fitsField(latex)).toBe(true))
 
   it.each([
     'a \\tag{1}',
     '\\def\\R{x}\\R',
     '\\foo',
+    '\\left( a',
+    '\\begin{foo}a\\end{foo}',
     'x % the mean',
     'a\\\\% b',
     '\\bm{x}',
@@ -89,5 +92,5 @@ describe('what the formula field can show', () => {
     '\\begin{equation}x\\end{equation}',
     '\\begin{equation*}x\\end{equation*}',
     '\\begin{pmatrix*}[r]a & b\\end{pmatrix*}',
-  ])('leaves %s to its LaTeX', (latex) => expect(fits(latex, macros)).toBe(false))
+  ])('leaves %s to its LaTeX', (latex) => expect(fitsField(latex)).toBe(false))
 })
