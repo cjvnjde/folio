@@ -2,13 +2,16 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -176,6 +179,17 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 		ImageModel: "illustrator", ImageModels: []string{"camera", "illustrator"},
 	}, 200)
 	return s, store, mux
+}
+
+// newProvider is the client of a provider that speaks the protocol of OpenAI.
+func newProvider(cfg Settings) *openAI {
+	return newOpenAI(cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
+}
+
+func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *openAI {
+	base, err := url.Parse(strings.TrimSpace(baseURL))
+	router := err == nil && base.Hostname() == "openrouter.ai"
+	return newOpenAIWithRouter(baseURL, key, keyFile, maxOutput, dialContext, router)
 }
 
 // settingsFor is the configuration of a provider at this address.

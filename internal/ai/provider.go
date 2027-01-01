@@ -101,16 +101,6 @@ type openAI struct {
 	uncached   sync.Map    // models for which it turned down cache_control
 }
 
-func newProvider(cfg Settings) *openAI {
-	return newOpenAI(cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
-}
-
-func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *openAI {
-	base, err := url.Parse(strings.TrimSpace(baseURL))
-	router := err == nil && base.Hostname() == "openrouter.ai"
-	return newOpenAIWithRouter(baseURL, key, keyFile, maxOutput, dialContext, router)
-}
-
 func newOpenAIWithRouter(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error), router bool) *openAI {
 	p := &openAI{
 		key:       readKey(key, keyFile),
