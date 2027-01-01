@@ -94,7 +94,7 @@ func TestFormulasAndCellsOfAPage(t *testing.T) {
 		`<p>so <math><mfenced open="{" close=""><mi>x</mi><mi>y</mi><mi>z</mi></mfenced></math></p>`:                                                       "so {x,y,z",
 		`<p>of <math><mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts></math></p>`:                                              "of _6^{14}C",
 		`<p>of <math><mmultiscripts><mi>T</mi><mi>a</mi><none/><none/><mi>b</mi></mmultiscripts></math></p>`:                                               "of T_a^b",
-		`<table><tr><th>Method</th><th>MRR</th></tr><tr><td>BM25</td><td>0.184</td></tr><tr><td>SPLADE<br>(ours)</td><td>0.322</td></tr></table>`:          "| Method | MRR |\n|---|---|\n| BM25 | 0.184 |\n| SPLADE  <br />(ours) | 0.322 |",
+		`<table><tr><th>Method</th><th>MRR</th></tr><tr><td>BM25</td><td>0.184</td></tr><tr><td>SPLADE<br>(ours)</td><td>0.322</td></tr></table>`:          "| Method | MRR |\n|---|---|\n| BM25 | 0.184 |\n| SPLADE<br />(ours) | 0.322 |",
 	} {
 		if got := strings.ReplaceAll(readAs(t, body), `\_`, "_"); got != want {
 			t.Errorf("got  %q\nwant %q", got, want)

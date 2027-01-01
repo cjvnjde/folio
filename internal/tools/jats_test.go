@@ -82,7 +82,7 @@ func TestAPaperWithMoreThanItsText(t *testing.T) {
 <body><p>We set <inline-formula><mml:math><mml:mi>α</mml:mi><mml:mo>=</mml:mo><mml:mn>0.05</mml:mn><mml:mfenced close="]"><mml:mi>n</mml:mi><mml:mi>m</mml:mi></mml:mfenced></mml:math></inline-formula> for all 10<sup>3</sup> tests<sup>2</sup> of 48<sup><xref ref-type="bibr">1</xref></sup>.</p>
 <table><tr><th>Dose</th><th>n</th></tr><tr><td>10<break/>20</td><td>7</td></tr></table></body>
 <sub-article><front-stub><title-group><article-title>Decision letter</article-title></title-group></front-stub><body><p>We ask for more.</p></body></sub-article></article>`))
-	const want = "# The paper\n\nWe set α=0.05(n,m] for all 10^3 tests2 of 48[1].\n\n| Dose | n |\n|---|---|\n| 10  <br />20 | 7 |"
+	const want = "# The paper\n\nWe set α=0.05(n,m] for all 10^3 tests2 of 48[1].\n\n| Dose | n |\n|---|---|\n| 10<br />20 | 7 |"
 	if err != nil || page.title != "The paper" || page.date != "2013-03" || page.text != want {
 		t.Errorf("%q %q %v\n%s", page.title, page.date, err, page.text)
 	}
