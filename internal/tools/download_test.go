@@ -204,6 +204,16 @@ func TestSavingAPageThatIsOpen(t *testing.T) {
 	}
 }
 
+func TestTheStartOfALongPageSaysSo(t *testing.T) {
+	for size, want := range map[int]any{100: nil, maxPage: true} {
+		page := "<title>Long</title><p>Words of a page.</p><!--" + strings.Repeat("x", size) + "-->"
+		c := &Call{Context: t.Context(), Web: at("text/html", "", page), Files: library{}, Changes: &saver{}}
+		if out, err := c.Download("https://example.org/long", "", ""); err != nil || out["path"] != "Long.md" || out["truncated"] != want {
+			t.Errorf("%d bytes: %v, %v", size, out, err)
+		}
+	}
+}
+
 func TestAPageIsKeptForAChat(t *testing.T) {
 	loaded := 0
 	a := NewWebAccess(WebConfig{})

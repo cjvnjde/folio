@@ -52,6 +52,7 @@ func (c *Call) Download(address, name, title string) (Fields, error) {
 func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 	address, name, note := in.URL, in.Path, c.Note
 	var there vault.Entry
+	cut := false
 	// A repeated call has to be the same, so only the arguments of the model count.
 	out, err := c.change("download", in, newFile, func(ch *Change) error {
 		if in.Note != "" {
@@ -76,6 +77,7 @@ func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 			there = e
 			return errThere
 		}
+		cut = file.cut
 		if ch.Path, err = c.placeFor(file, name, note, cmp.Or(title, file.name)); err != nil {
 			return err
 		}
@@ -104,6 +106,10 @@ func (c *Call) download(in downloadArgs, title string) (Fields, error) {
 		if e, ok := c.Files.Lookup(id); ok {
 			out["path"] = e.Path
 		}
+	}
+	if cut {
+		// As when it opens a page, so that it can tell the owner that the rest is missing.
+		out["truncated"] = true
 	}
 	return out, nil
 }
@@ -140,6 +146,7 @@ type fetched struct {
 	data      []byte
 	name      string // without the extension
 	extension string // for its content, without the dot
+	cut       bool   // the page has more
 }
 
 // The extension of a sound for its type. Sites have several names for the same.
@@ -184,7 +191,7 @@ func (a *WebAccess) file(c *Call, address, wanted string, most int64) (fetched, 
 		case page.captions == nil:
 			return fetched{}, problem("unsupported", "This video has no captions.")
 		}
-		return fetched{subtitleFile(page.captions, wanted), page.title, wanted}, nil
+		return fetched{data: subtitleFile(page.captions, wanted), name: page.title, extension: wanted}, nil
 	}
 	known, _ := a.shelf.get(address)
 	if _, ok := pubMedAddress(address); ok || known.html {
@@ -283,7 +290,8 @@ func (c *Call) asNote(page source) fetched {
 	if err != nil {
 		head = nil // It is a page all the same.
 	}
-	return fetched{[]byte("---\n" + string(head) + "---\n" + page.text + "\n"), cmp.Or(page.title, nameOf(page.url)), "md"}
+	text := "---\n" + string(head) + "---\n" + page.text + "\n"
+	return fetched{data: []byte(text), name: cmp.Or(page.title, nameOf(page.url)), extension: "md", cut: page.cut}
 }
 
 func validDay(day string) bool {
