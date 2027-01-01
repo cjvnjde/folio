@@ -674,6 +674,15 @@ describe('the Markdown of an open cell', () => {
       undo(view)
       expect(text()).toBe(plain.replace('| 2 |', '| typed |'))
     })
+    it('shows what was typed when the cells are the same as in the table by then', async () => {
+      const { table, text } = await openTable(plain)
+      click(table().rows[1].cells[0])
+      type('typed')
+      paste(field()!, 'typed\t1')
+      await settled()
+      expect(text()).toBe(plain.replace('| a |', '| typed |'))
+      expect(table().rows[1].cells[0].textContent).toBe('typed')
+    })
   })
   it('gets no empty line from what a spreadsheet copies', async () => {
     const { table, text } = await openTable(plain)

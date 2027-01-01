@@ -226,11 +226,15 @@ export class TableGrid {
   // Puts a format into the note while the cell stays open: the toolbar of a selection is only for
   // text that is there. What was typed `before` it is a step of its own to undo.
   private keep(before: string) {
-    const { current, events, model, view } = this
     const editor = this.editor!
     this.store(before)
     this.store(editor.text)
     editor.saved()
+    this.redraw()
+  }
+  // Draws the current cell again once its field closes, as its text is in the note already.
+  private redraw() {
+    const { current, events, model, view } = this
     const { row, col } = position(current)
     const cells = model.rows[row]
     const text = cells[col]
@@ -247,20 +251,21 @@ export class TableGrid {
         for (const mark of view.state.facet(cellMarkers)) mark(view)
       })
   }
-  // Puts the text of the open cell into the note, as a step of its own.
+  // Puts the text of the open cell into the note, as a step of its own. Says whether it is new.
   private store(text: string) {
     const { model, session } = this
     const { row, col } = position(this.current)
-    if (!setCell(model.rows[row], col, text)) return
+    if (!setCell(model.rows[row], col, text)) return false
     const change = cellChange(session.source, row, col, model.rows[row])
     session.source = applied(session.source, change)
     this.change([change], true)
+    return true
   }
   // Puts copied cells into the current one and those after it.
   private fill(copied: string[][]) {
     const { row, col } = position(this.current)
     // Undo brings back what was typed there.
-    if (this.editor) this.store(this.editor.text)
+    if (this.editor && this.store(this.editor.text)) this.redraw()
     const source = fillCells(this.session.source, row, col, copied)
     const widths = this.columns.widths?.slice()
     const { length } = parseTable(source)!.rules
