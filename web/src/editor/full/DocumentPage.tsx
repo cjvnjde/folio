@@ -156,6 +156,8 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     return number >= 1 && number <= parts.length ? number - 1 : 0
   })
   const [target, setTarget] = useState<Target>()
+  // The words that something led to. They are marked until someone looks for others.
+  const [sought, setSought] = useState<Sought & { part: number }>()
   // The cell that is chosen, in its sheet. Another one can have fewer rows and columns.
   const [chosen, setChosen] = useState<Cell & { part: number }>()
   const cell = chosen?.part === at ? chosen : undefined
@@ -181,6 +183,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
   function goTo(target: Target) {
     setAt(target.part)
     setTarget(target)
+    setSought(target.sought && { ...target.sought, part: target.part })
   }
   function turnTo(part: number) {
     if (part < 0 || part >= parts.length) return
@@ -318,7 +321,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
   /** Opens the search, or looks for other words. It begins at `part`, if something went there just now. */
   function openSearch(query?: string, part?: number) {
     input.current?.select()
-    setTarget((target) => target && { ...target, sought: undefined })
+    setSought(undefined)
     if (query) return look(query, part)
     const empty = { query: '', matches: [], current: 0, start: part ?? at }
     setSearch((search) => (query === undefined && search) || empty)
@@ -329,7 +332,7 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
   }, [page])
   function endSearch() {
     setSearch(undefined)
-    setTarget(undefined)
+    setSought(undefined)
     page.focus()
   }
 
@@ -345,18 +348,16 @@ function OpenDocument({ page, entry, view }: { page: FullView; entry: Entry; vie
     observer.observe(current)
     return () => observer.disconnect()
   }, [])
-  const sought = target?.sought
-  const soughtIn = target?.part
   useLayoutEffect(() => {
     if (!text.current || !marks.current) return
     return markDocument(text.current, marks.current, {
       found: search?.matches.slice(Math.max(0, search.current - mostColored), search.current + mostColored),
       current: search?.matches[search.current],
-      sought: sought && { ...sought, part: soughtIn! },
+      sought,
       parts: asked.map((part) => ({ part, at: partAt(view, part) })),
       lit,
     })
-  }, [view, only, narrow, pictures, search, sought, soughtIn, asked, lit, size])
+  }, [view, only, narrow, pictures, search, sought, asked, lit, size])
   const markedCells = useMemo(
     () =>
       isSheet

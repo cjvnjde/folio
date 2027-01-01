@@ -259,3 +259,12 @@ it('says that new content cannot be shown, but not that the server has yet to ge
   await vi.waitFor(() => expect(onError).toHaveBeenCalledExactlyOnceWith('This file is damaged.'))
   expect(text()).toContain('In the library.')
 })
+
+it('stays where someone reads when the search opens', async () => {
+  const { page, element } = await open('Origin.epub', book)
+  await act(async () => page.show({ page: 2 }))
+  const main = element.querySelector('.doc-main')!
+  main.scrollTop = 500
+  await act(async () => page.find!())
+  expect(main.scrollTop).toBe(500)
+})
