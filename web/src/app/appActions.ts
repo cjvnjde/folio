@@ -3,24 +3,13 @@ import type { ChatPlace } from '../chats/useOwnChat'
 import { fullKind } from '../editor/full/openFile'
 import type { FilePlace } from '../editor/parts/fullView'
 import type { EditorRef } from '../editor/types'
+import { lineOffset } from '../markdown/headings'
 import type { Vault } from '../sync/types'
 import type { Preferences } from './preferences'
 import type { Panels } from './usePanels'
 import type { OpenOptions } from './usePageNavigation'
 
-/** UTF-16 offset of the start of a 1-based line in text. */
-export function lineOffset(text: string, line: number): number {
-  if (line <= 1 || !text) return 0
-  let current = 1
-  for (let i = 0; i < text.length; i++) {
-    if (text.charCodeAt(i) === 10) {
-      current++
-      if (current === line) return i + 1
-    }
-  }
-  const last = text.lastIndexOf('\n')
-  return last < 0 ? 0 : last + 1
-}
+export { lineOffset }
 
 /** Finds quote in text, preferring the occurrence closest to hint when repeated. */
 export function locateQuote(

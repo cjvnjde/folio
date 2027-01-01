@@ -44,6 +44,7 @@ With three words or more, the link shows as a small label with an icon. Rest the
 | `[[Launch\|the plan]]` | The note, shown as “the plan” |
 | `[Plan](Launch.md#next-steps)` | The same heading, as a Markdown link |
 | `[[Launch#^rollback]]` | The line that ends in `^rollback` |
+| `[Subtitles](assets/movie.srt#line=42)` | Line 42 of a text file or note (`[[Launch#line=42]]`) |
 
 Type `#` inside the brackets to choose from the headings of a note.
 

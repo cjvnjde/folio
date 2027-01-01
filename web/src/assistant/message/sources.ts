@@ -44,13 +44,20 @@ const find = (link: HTMLElement, sources?: Source[]) => {
   return same?.find((source) => plainQuote(source.quote) === quote) ?? same?.[0]
 }
 
-/** Makes the labels of an answer open a PDF at the page with the words, and gives them the icons of their sites. */
+/** Makes the labels of an answer open a PDF at the page or a text file at the line with the words, and gives them the icons of their sites. */
 export function connectSources(answer: HTMLElement, sources?: Source[]) {
   for (const link of answer.querySelectorAll<HTMLAnchorElement>('a.source-label')) {
     const source = find(link, sources)
     link.toggleAttribute('data-missing', source?.check === 'missing')
     if (source?.page) {
       const at = (address: string) => `${address.split('#')[0]}#page=${source.page}`
+      if (link.dataset.note) link.dataset.note = at(link.dataset.note)
+      if (link.hasAttribute('href')) link.href = at(link.getAttribute('href')!)
+    } else if (source?.line) {
+      const at = (address: string) => {
+        const [base, hash = ''] = address.split('#')
+        return !hash || /^line=\d+$/.test(hash) ? `${base}#line=${source.line}` : address
+      }
       if (link.dataset.note) link.dataset.note = at(link.dataset.note)
       if (link.hasAttribute('href')) link.href = at(link.getAttribute('href')!)
     }
@@ -69,8 +76,9 @@ export function citedBy(link: HTMLAnchorElement, sources?: Source[]): Cited {
   const source = find(link, sources)
   const check = plainQuote(source?.quote ?? '') === quote ? source?.check : undefined
   const page = source?.page ? String(source.page) : undefined
+  const line = source?.line ? String(source.line) : undefined
   if (!URL.canParse(cites) || !web.test(cites)) {
-    const place = placeOf(source?.title || cites, page)
+    const place = placeOf(source?.title || cites, page, line)
     return { quote, check, place, opens: /\.pdf(#|$)/i.test(cites) ? 'PDF' : 'note' }
   }
   return {

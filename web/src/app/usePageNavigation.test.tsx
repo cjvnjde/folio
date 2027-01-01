@@ -275,6 +275,9 @@ it('says where to go in a file, once for each time it is asked', async () => {
   await settle()
   expect(location.hash).toBe('#page%3D4')
   expect(result.current.filePlace).toEqual({ page: 4 })
+  await act(() => result.current.open(id(2), { anchor: 'line=42', place: { words: 'the harbor' } }))
+  expect(location.hash).toBe('#line%3D42')
+  expect(result.current.filePlace).toEqual({ place: 'line 42', words: 'the harbor' })
 })
 
 it('gives a chat the page, and goes back and forth between it and a note', async () => {

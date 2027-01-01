@@ -181,17 +181,17 @@ func TestSourcesAreChecked(t *testing.T) {
 		t.Error(raw)
 	}
 	want := []Source{
-		{"http://127.0.0.1/a", "are  Slow, and long", SourceCheckFound, "Ten films", 0, true},
-		{"http://127.0.0.1/a", "are fast", SourceCheckUnread, "Ten films", 0, true},
-		{"http://127.0.0.2/", "whatever", SourceCheckUnread, "", 0, false},
-		{"Films/Slow%20ones.md#Best", "Stalker is slow", SourceCheckFound, "Films/Slow ones", 0, false},
-		{"Films/Slow%20ones.md", "Stalker is fast", SourceCheckMissing, "Films/Slow ones", 0, false},
-		{"Films/Slow%20ones.md", "is by Tarkovsky of course", SourceCheckFound, "Films/Slow ones", 0, false},
-		{"New.md", "made now", SourceCheckFound, "New", 0, false},
-		{"Gone.md", "x", SourceCheckUnread, "", 0, false},
-		{"Films/A%20paper.pdf#page=2", "28.4 BLEU", SourceCheckFound, "Films/A paper.pdf", 2, false},
-		{"Films/A%20paper.pdf#page=1", "41.8", SourceCheckMissing, "Films/A paper.pdf", 0, false},
-		{"Films/Scan.pdf", "41.8", SourceCheckUnread, "Films/Scan.pdf", 0, false},
+		{"http://127.0.0.1/a", "are  Slow, and long", SourceCheckFound, "Ten films", 0, 0, true},
+		{"http://127.0.0.1/a", "are fast", SourceCheckUnread, "Ten films", 0, 0, true},
+		{"http://127.0.0.2/", "whatever", SourceCheckUnread, "", 0, 0, false},
+		{"Films/Slow%20ones.md#Best", "Stalker is slow", SourceCheckFound, "Films/Slow ones", 0, 2, false},
+		{"Films/Slow%20ones.md", "Stalker is fast", SourceCheckMissing, "Films/Slow ones", 0, 0, false},
+		{"Films/Slow%20ones.md", "is by Tarkovsky of course", SourceCheckFound, "Films/Slow ones", 0, 2, false},
+		{"New.md", "made now", SourceCheckFound, "New", 0, 1, false},
+		{"Gone.md", "x", SourceCheckUnread, "", 0, 0, false},
+		{"Films/A%20paper.pdf#page=2", "28.4 BLEU", SourceCheckFound, "Films/A paper.pdf", 2, 0, false},
+		{"Films/A%20paper.pdf#page=1", "41.8", SourceCheckMissing, "Films/A paper.pdf", 0, 0, false},
+		{"Films/Scan.pdf", "41.8", SourceCheckUnread, "Films/Scan.pdf", 0, 0, false},
 	}
 	if !reflect.DeepEqual(e.Sources, want) {
 		t.Errorf("%+v", e.Sources)
@@ -350,7 +350,8 @@ func TestSourcesVerifiedAcrossDocumentFormats(t *testing.T) {
 		`[slides](Talks/Deck.pptx "Speaker notes:\nMention the dilution refrigerator baseline") ` +
 		`[book](Books/StatMech.epub "Monte Carlo 0.03%") ` +
 		`[nb](Code/Analysis.ipynb "Peak frequency: 440.0") ` +
-		`[bib](Refs/papers.bib "Fast Attention Mechanics").`
+		`[bib](Refs/papers.bib "Fast Attention Mechanics") ` +
+		`[subs](Films/Movie.srt "forged in the crucible of The Games").`
 	_, store, mux := fixture(t, func(w http.ResponseWriter, _ *http.Request, in providerInput) {
 		last := in.Messages[len(in.Messages)-1]
 		if last.Role == "user" {
@@ -366,21 +367,23 @@ func TestSourcesVerifiedAcrossDocumentFormats(t *testing.T) {
 	addAsset(t, store, "epub", "Books/StatMech.epub", doctest.EPUB("Statistical Mechanics"))
 	addAsset(t, store, "ipynb", "Code/Analysis.ipynb", doctest.IPYNB("FFT Notebook"))
 	addAsset(t, store, "bib", "Refs/papers.bib", []byte("@article{a, title={Fast Attention Mechanics}}\n"))
+	addAsset(t, store, "srt", "Films/Movie.srt", []byte("1\n00:22:47,000 --> 00:22:53,000\nforged in the crucible\nof The Games\n"))
 
 	_, e := runEvents(t, mux, snapshot("cite-docs", "one two"))
 	if e.Error != "" {
 		t.Fatal(e.Error)
 	}
 	want := []Source{
-		{"Papers/Grant.docx", "We achieve 94.2% recall on the benchmark suite", SourceCheckFound, "Papers/Grant.docx", 0, false},
-		{"Papers/Grant.docx", "Evaluated across five independent folds", SourceCheckFound, "Papers/Grant.docx", 0, false},
-		{"Papers/Grant.docx", "We achieve 12.0% recall", SourceCheckMissing, "Papers/Grant.docx", 0, false},
-		{"Data/Lab.xlsx", "Catalyst-A 18.5 2026-01-01", SourceCheckFound, "Data/Lab.xlsx", 0, false},
-		{"Data/Lab.xlsx", "42.5 (=SUM('Lab Data'!B2:B3))", SourceCheckFound, "Data/Lab.xlsx", 0, false},
-		{"Talks/Deck.pptx", `Speaker notes:\nMention the dilution refrigerator baseline`, SourceCheckFound, "Talks/Deck.pptx", 0, false},
-		{"Books/StatMech.epub", "Monte Carlo 0.03%", SourceCheckFound, "Books/StatMech.epub", 0, false},
-		{"Code/Analysis.ipynb", "Peak frequency: 440.0", SourceCheckFound, "Code/Analysis.ipynb", 0, false},
-		{"Refs/papers.bib", "Fast Attention Mechanics", SourceCheckFound, "Refs/papers.bib", 0, false},
+		{"Papers/Grant.docx", "We achieve 94.2% recall on the benchmark suite", SourceCheckFound, "Papers/Grant.docx", 0, 0, false},
+		{"Papers/Grant.docx", "Evaluated across five independent folds", SourceCheckFound, "Papers/Grant.docx", 0, 0, false},
+		{"Papers/Grant.docx", "We achieve 12.0% recall", SourceCheckMissing, "Papers/Grant.docx", 0, 0, false},
+		{"Data/Lab.xlsx", "Catalyst-A 18.5 2026-01-01", SourceCheckFound, "Data/Lab.xlsx", 0, 0, false},
+		{"Data/Lab.xlsx", "42.5 (=SUM('Lab Data'!B2:B3))", SourceCheckFound, "Data/Lab.xlsx", 0, 0, false},
+		{"Talks/Deck.pptx", `Speaker notes:\nMention the dilution refrigerator baseline`, SourceCheckFound, "Talks/Deck.pptx", 0, 0, false},
+		{"Books/StatMech.epub", "Monte Carlo 0.03%", SourceCheckFound, "Books/StatMech.epub", 0, 0, false},
+		{"Code/Analysis.ipynb", "Peak frequency: 440.0", SourceCheckFound, "Code/Analysis.ipynb", 0, 0, false},
+		{"Refs/papers.bib", "Fast Attention Mechanics", SourceCheckFound, "Refs/papers.bib", 0, 1, false},
+		{"Films/Movie.srt", "forged in the crucible of The Games", SourceCheckFound, "Films/Movie.srt", 0, 3, false},
 	}
 	if !reflect.DeepEqual(e.Sources, want) {
 		t.Errorf("sources mismatch:\ngot  %+v\nwant %+v", e.Sources, want)

@@ -80,8 +80,8 @@ export function noteHover(
       ? resolve(address, wiki === 'true', noteSource ?? doc.path, entries)
       : []
     const from = document.createElement('small')
-    const page = /#page=\d+$/.exec(address)?.[0] ?? ''
-    from.append(sourceIcon(address), placeOf(entry ? entry.path + page : address))
+    const place = /#(?:page|line)=\d+$/.exec(address)?.[0] ?? ''
+    from.append(sourceIcon(address), placeOf(entry ? entry.path + place : address))
     const words = document.createElement('q')
     words.textContent = quote
     const content = document.createDocumentFragment()

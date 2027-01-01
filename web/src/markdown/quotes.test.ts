@@ -31,5 +31,7 @@ it('names the place of a source', () => {
   expect(placeOf('https://www.a.example/paper.pdf#page=4')).toBe('a.example, page 4')
   expect(placeOf('Films/Slow%20ones.md#Best')).toBe('Films/Slow ones#Best')
   expect(placeOf('Films/Scan.pdf#page=9', '2')).toBe('Films/Scan.pdf, page 2')
+  expect(placeOf('Films/Catching%20Fire.srt#line=408')).toBe('Films/Catching Fire.srt, line 408')
+  expect(placeOf('Films/Slow%20ones.md', undefined, '12')).toBe('Films/Slow ones, line 12')
   expect(placeOf('Films/100%.md')).toBe('Films/100%')
 })

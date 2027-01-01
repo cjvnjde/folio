@@ -58,8 +58,11 @@ const lastPage = () => {
 const here = () => location.pathname + location.search
 const fragment = () => decodeFragment(location.hash.slice(1)) || undefined
 function placeInFile(anchor?: Jump, place?: OpenOptions['place']): FilePlace | undefined {
-  const page = Number(/^page=(\d+)$/.exec(String(anchor))?.[1]) || undefined
-  return page || place ? { ...place, page } : undefined
+  const value = String(anchor)
+  const page = Number(/^page=(\d+)$/.exec(value)?.[1]) || undefined
+  const line = Number(/^line=(\d+)$/.exec(value)?.[1]) || undefined
+  const at = line ? `line ${line}` : undefined
+  return page || at || place ? { ...place, page, place: place?.place ?? at } : undefined
 }
 
 // The page title and the fields inside a note save when they lose the focus,

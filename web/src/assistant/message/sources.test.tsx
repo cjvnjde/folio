@@ -20,10 +20,16 @@ const sources: Source[] = [
 ]
 
 const scan = file('Films/Scan.pdf', { id: 'scan', kind: 'asset' })
+const subs = file('Films/Movie.srt', { id: 'subs', kind: 'asset' })
 
 async function show(text: string, sources?: Source[]) {
   const doc = note('hello')
-  const { options } = workspace(doc, [doc, { ...note(''), id: 'films', path: 'Films/Slow ones.md' }, scan])
+  const { options } = workspace(doc, [
+    doc,
+    { ...note(''), id: 'films', path: 'Films/Slow ones.md' },
+    scan,
+    subs,
+  ])
   const items = [{ id: 'a', author: 'ai' as const, text, sources, at: '' }]
   return render(<Messages chat {...{ doc, options, items }} />)
 }
@@ -81,6 +87,32 @@ it('opens a PDF at the page with the words', async () => {
   expect(scan.getAttribute('href')).toBe('/n/scan#page=2')
   act(() => scan.focus())
   expect(card()!.textContent).toBe('Films/Scan.pdf, page 2so slow')
+})
+
+it('opens a text file or note at the line with the words, keeping a heading anchor', async () => {
+  const cited =
+    'In [Movie.srt](Films/Movie.srt "forged in the crucible") and [Slow](Films/Slow%20ones.md#Best "Stalker is slow").'
+  const { host } = await show(cited, [
+    {
+      url: 'Films/Movie.srt',
+      quote: 'forged in the crucible',
+      check: 'found',
+      title: 'Films/Movie.srt',
+      line: 408,
+    },
+    {
+      url: 'Films/Slow%20ones.md#Best',
+      quote: 'Stalker is slow',
+      check: 'found',
+      title: 'Films/Slow ones',
+      line: 2,
+    },
+  ])
+  const [movie, slow] = host.querySelectorAll<HTMLAnchorElement>('a.source-label')
+  expect(movie.getAttribute('href')).toBe('/n/subs#line=408')
+  expect(slow.getAttribute('href')).toBe('/n/films#Best')
+  act(() => movie.focus())
+  expect(card()!.textContent).toBe('Films/Movie.srt, line 408forged in the crucible')
 })
 
 it('shows the card of a label with the keyboard, and only one of them', async () => {

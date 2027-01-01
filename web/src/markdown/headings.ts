@@ -26,11 +26,27 @@ export function headings(text: string): Heading[] {
   return items
 }
 
-// Where a link to a part of a note leads: "#heading", by its slug or its title, or
-// "#^block". Null when the note has no such part.
+/** UTF-16 offset of the start of a 1-based line in text. */
+export function lineOffset(text: string, line: number): number {
+  if (line <= 1 || !text) return 0
+  let current = 1
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) {
+      current++
+      if (current === line) return i + 1
+    }
+  }
+  const last = text.lastIndexOf('\n')
+  return last < 0 ? 0 : last + 1
+}
+
+// Where a link to a part of a note leads: "#heading", by its slug or its title,
+// "#^block", or "#line=N". Null when the note has no such part.
 export function anchorOffset(text: string, anchor: string) {
   const name = anchor.replace(/^#/, '').trim()
   if (!name) return 0
+  const line = Number(/^line=(\d+)$/.exec(name)?.[1])
+  if (line >= 1) return lineOffset(text, line)
   if (/^\^[\w-]+$/.test(name)) {
     const block = new RegExp(`(?:^|[ \\t])\\${name}[ \\t]*$`, 'm').exec(text)
     return block && block.index + block[0].indexOf('^')

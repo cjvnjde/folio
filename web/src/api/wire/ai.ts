@@ -902,6 +902,10 @@ export interface Source {
    */
   page?: number /* int */
   /**
+   * Line is the 1-based line of a text file or note with these words. The label opens it there.
+   */
+  line?: number /* int */
+  /**
    * Icon tells that GET /api/ai/icons/{site} has the icon of the site.
    */
   icon?: boolean

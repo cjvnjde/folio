@@ -45,10 +45,15 @@ function decoded(path: string) {
 }
 
 /** What people call the place that an address leads to: a site, or the path of a note or file. */
-export function placeOf(address: string, page = /#page=(\d+)$/.exec(address)?.[1]) {
+export function placeOf(
+  address: string,
+  page = /#page=(\d+)$/.exec(address)?.[1],
+  line = /#line=(\d+)$/.exec(address)?.[1],
+) {
   const site = /^https?:/i.test(address) && URL.canParse(address)
   const place = site
     ? new URL(address).hostname.replace(/^www\./, '')
-    : decoded(address.replace(/#page=\d+$/, '')).replace(/\.md(?=#|$)/, '')
-  return page ? `${place}, page ${page}` : place
+    : decoded(address.replace(/#(?:page|line)=\d+$/, '')).replace(/\.md(?=#|$)/, '')
+  if (page) return `${place}, page ${page}`
+  return line ? `${place}, line ${line}` : place
 }

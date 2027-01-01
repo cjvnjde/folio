@@ -703,6 +703,8 @@ type Source struct {
 	Title string `json:"title,omitempty"`
 	// Page is that of a PDF with these words. The label opens it there.
 	Page int `json:"page,omitzero"`
+	// Line is the 1-based line of a text file or note with these words. The label opens it there.
+	Line int `json:"line,omitzero"`
 	// Icon tells that GET /api/ai/icons/{site} has the icon of the site.
 	Icon bool `json:"icon,omitzero"`
 }

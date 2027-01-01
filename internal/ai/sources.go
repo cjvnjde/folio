@@ -101,7 +101,9 @@ func (w *work) checkFile(ctx context.Context, note string, one *Source) {
 	}
 	if doc.Kind == vault.KindNote {
 		if full, err := find(tools.NoteInPlace); err == nil {
-			one.Title, one.Check = strings.TrimSuffix(full.Path, ".md"), checked(tools.Says(full.Text, one.Quote) || tools.Says(links.Plain(full.Text), one.Quote))
+			line := tools.SaysLine(full.Text, one.Quote)
+			found := line > 0 || tools.Says(full.Text, one.Quote) || tools.Says(links.Plain(full.Text), one.Quote)
+			one.Title, one.Check, one.Line = strings.TrimSuffix(full.Path, ".md"), checked(found), line
 		}
 		return
 	}
@@ -124,7 +126,9 @@ func (w *work) checkFile(ctx context.Context, note string, one *Source) {
 		}
 	case vault.TextPath(doc.Path):
 		if utf8.Valid(data) && bytes.IndexByte(data, 0) < 0 {
-			one.Check = checked(tools.Says(string(data), one.Quote))
+			text := string(data)
+			line := tools.SaysLine(text, one.Quote)
+			one.Check, one.Line = checked(line > 0 || tools.Says(text, one.Quote)), line
 		}
 	}
 }
