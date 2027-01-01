@@ -72,6 +72,9 @@ export async function putBackTyped(session: Session, repo: Repository) {
   }
 }
 
+/** Whether a tab that is still there has something that is not stored yet. */
+export const typedElsewhere = (session: Session) => storedKeys(start(session)).length > 0
+
 /** The owner puts this device away. */
 export function forgetTyped(session: Session) {
   for (const key of storedKeys(start(session))) store(key, null)

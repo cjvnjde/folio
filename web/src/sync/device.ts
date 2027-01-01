@@ -1,5 +1,5 @@
 import type { Session } from '../session/session'
-import { putBackTyped } from './safetyCopy'
+import { putBackTyped, typedElsewhere } from './safetyCopy'
 import { namespace, Repository } from './storage'
 
 /**
@@ -18,7 +18,7 @@ export async function clearDevice(session: Session, held?: (device: Session) => 
   await repo.start(device)
   await putBackTyped(device, repo)
   const { pending } = await repo.snapshot()
-  if (pending.length)
+  if (pending.length || typedElsewhere(device))
     throw new Error(
       'This device has changes that did not sync yet. Choose “Keep me signed in” to send them, then sign out.',
     )
