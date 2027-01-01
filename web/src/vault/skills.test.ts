@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import cases from './skills.cases.json'
-import {
-  automationEntries,
-  automationFolder,
-  skillAppliesTo,
-  skillEntries,
-  skillFolder,
-  skillMeta,
-} from './skills'
+import { automationNotes } from './noteFolders'
+import { skillAppliesTo, skillEntries, skillFolder, skillMeta } from './skills'
 
 const entry = (path: string, fields: Partial<Entry> = {}): Entry => ({
   id: path,
@@ -63,20 +57,19 @@ describe('discovering skills', () => {
     expect(skillFolder([entry('skills')])).toBe('skills')
     expect(skillFolder([entry('skills', { deleted: true })])).toBe('Skills')
     expect(skillFolder([])).toBe('Skills')
-    expect(automationFolder([entry('automations')])).toBe('automations')
-    expect(automationEntries([entry('automations/Daily.md')])).toHaveLength(1)
+    expect(automationNotes.path([entry('automations')])).toBe('automations')
+    expect(automationNotes.notes([entry('automations/Daily.md')])).toHaveLength(1)
   })
 })
 
 describe('reading skill metadata and scope', () => {
-  it('parses description, folders, manual flag, and servers', () => {
+  it('parses description, folders, manual flag', () => {
     const text =
-      '---\ndescription: " Turn notes into minutes "\nfolder: [Work, Studies/Thesis]\nmanual: true\nservers: [Tracker, "@Linear"]\n---\n\nBody\n'
+      '---\ndescription: " Turn notes into minutes "\nfolder: [Work, Studies/Thesis]\nmanual: true\n---\n\nBody\n'
     expect(skillMeta(text)).toEqual({
       description: 'Turn notes into minutes',
       folders: ['Work', 'Studies/Thesis'],
       manual: true,
-      servers: ['Tracker', 'Linear'],
     })
   })
 
@@ -85,13 +78,11 @@ describe('reading skill metadata and scope', () => {
       description: '',
       folders: ['Trips'],
       manual: false,
-      servers: [],
     })
     expect(skillMeta('Just text')).toEqual({
       description: '',
       folders: [],
       manual: false,
-      servers: [],
     })
   })
 

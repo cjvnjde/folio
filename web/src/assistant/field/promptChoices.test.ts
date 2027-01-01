@@ -176,7 +176,7 @@ it('finds skills directly under "/" without a /skills command, ranking in-scope 
     const title = name.split('/').at(-1)!
     return {
       skill: { entry: file(path), name, title, dir, files: [] },
-      meta: { description, folders, manual, servers: [] },
+      meta: { description, folders, manual },
     }
   }
   const skills = [

@@ -247,20 +247,12 @@ export function Settings({
           <Loaded state={state}>{(personal) => <MemorySettings {...state} personal={personal} />}</Loaded>
         ) : (
           <AISettings
-            {...{ session, values, update, onModels, state }}
+            {...{ session, values, update, state }}
             openPage={(next) => {
               setHit(undefined)
               setSubpage(next)
             }}
-            back={
-              left === 'Models' ||
-              left === 'Providers' ||
-              left === 'MCP servers' ||
-              left === 'Search' ||
-              left === 'Memory'
-                ? left
-                : undefined
-            }
+            back={aiSubpages.find((name) => name === left)}
           />
         ),
     })

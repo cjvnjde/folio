@@ -39,7 +39,8 @@ import { useTasks } from '../tasks/useTasks'
 import { findPage } from '../vault/address'
 import { canvasPath } from '../vault/fileTypes'
 import { standalone } from '../vault/projects'
-import { automationEntries, skillEntries } from '../vault/skills'
+import { automationNotes } from '../vault/noteFolders'
+import { skillEntries } from '../vault/skills'
 import { VoicePill } from '../voice/VoicePill'
 import { ErrorBoundary } from '../ui/ErrorBoundary'
 import { leavesEscape } from '../ui/leavesEscape'
@@ -158,7 +159,7 @@ export default function App({
   })
   const hiding = useHidden(vault.entries)
   const skills = useMemo(() => skillEntries(vault.entries).length, [vault.entries])
-  const automations = useMemo(() => automationEntries(vault.entries), [vault.entries])
+  const automations = useMemo(() => automationNotes.notes(vault.entries), [vault.entries])
   const pins = usePins(vault.entries)
   const { hides } = hiding
   const { pinned } = pins

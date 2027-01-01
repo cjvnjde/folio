@@ -234,12 +234,6 @@
 .ai-edits > [data-whole] > * + * {
   margin-top: 4px;
 }
-.menu.ai-prompt-name {
-  width: min(380px, calc(100vw - 16px));
-}
-.ai-prompt-name input {
-  flex: 1;
-}
 .ai-activity {
   display: block;
   color: var(--muted);

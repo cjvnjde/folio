@@ -6,7 +6,7 @@ import type { Vault } from '../sync/types'
 import { Modal } from '../ui/Modal'
 import { notify } from '../ui/Toasts'
 import { availableName, noteName } from '../vault/paths'
-import { automationEntries, automationFolder } from '../vault/skills'
+import { automationNotes } from '../vault/noteFolders'
 import { Progress, TaskSwitch, When } from './TaskStrip'
 import type { Tasks } from './useTasks'
 import { targetName } from './words'
@@ -24,23 +24,22 @@ export function TaskList({
   vault: Vault
   configured?: boolean
   open: (id: string) => void
-  onCreated?: (entry: Entry) => void
+  onCreated: (entry: Entry) => void
   close: () => void
 }) {
   const [creating, setCreating] = useState(false)
   const drafts = useMemo(() => {
     const scheduled = new Set(tasks.list.map(({ id }) => id))
-    return automationEntries(vault.entries).filter(({ id }) => !scheduled.has(id))
+    return automationNotes.notes(vault.entries).filter(({ id }) => !scheduled.has(id))
   }, [tasks.list, vault.entries])
 
   async function create() {
     setCreating(true)
     try {
-      const path = availableName(vault.entries, automationFolder(vault.entries), 'Untitled.md')
+      const path = availableName(vault.entries, automationNotes.path(vault.entries), 'Untitled.md')
       const entry = await vault.create(path, 'note', '')
       close()
-      if (onCreated) onCreated(entry)
-      else open(entry.id)
+      onCreated(entry)
     } catch (error) {
       notify(errorMessage(error))
     } finally {

@@ -212,7 +212,7 @@ it('sends the owner to a task in the list that they have not agreed to yet', asy
     task({ id: 'new' }),
     task({ id: 'changed', on: true, paused: 'changed' }),
   )
-  const { host } = await show(<TaskList {...{ tasks, vault, open }} close={vi.fn()} />)
+  const { host } = await show(<TaskList {...{ tasks, vault, open }} onCreated={vi.fn()} close={vi.fn()} />)
   const rows = [...host.querySelectorAll('.task-row')]
   expect(rows.map((row) => !!row.querySelector('[role=switch]'))).toEqual([true, false, false])
   for (const row of rows.slice(1))
@@ -226,7 +226,11 @@ it('says only that an automation has no schedule when the server said so', async
   const words = async (known: boolean) => {
     const tasks = { ...tasksOf(), known }
     const { host } = await show(
-      <TaskList {...{ tasks, vault: { ...vault, entries }, open: vi.fn() }} close={vi.fn()} />,
+      <TaskList
+        {...{ tasks, vault: { ...vault, entries }, open: vi.fn() }}
+        onCreated={vi.fn()}
+        close={vi.fn()}
+      />,
     )
     return host.querySelector('.task-row')!.textContent
   }
@@ -242,7 +246,9 @@ it('links the pages that the last run wrote, but not the page of the task again'
   const last = (...pages: string[]) => ({ at: new Date().toISOString(), text: 'Done.', pages })
   const links = async (fields: Partial<Task>) => {
     const tasks = tasksOf(task({ on: true, ...fields }))
-    const { host } = await show(<TaskList {...{ tasks, vault: all, open: vi.fn() }} close={vi.fn()} />)
+    const { host } = await show(
+      <TaskList {...{ tasks, vault: all, open: vi.fn() }} onCreated={vi.fn()} close={vi.fn()} />,
+    )
     return {
       text: host.querySelector('[role=status]')!.textContent.split(' · ').at(-1),
       links: [...host.querySelectorAll('a')].map((link) => link.getAttribute('href')),

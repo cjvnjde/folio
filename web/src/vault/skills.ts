@@ -1,7 +1,7 @@
 import type { Entry } from '../api'
 import { byName, folded } from '../lib/text'
 import { properties } from '../markdown/properties'
-import { automationNotes, skillNotes } from './noteFolders'
+import { skillNotes } from './noteFolders'
 import { basename, dirname } from './paths'
 
 // A skill is a note in the Skills folder at the root of the vault: either a single
@@ -9,7 +9,6 @@ import { basename, dirname } from './paths'
 // companion files. internal/templates/skills.go has the same rules.
 
 export const { path: skillFolder } = skillNotes
-export const { notes: automationEntries, path: automationFolder } = automationNotes
 
 /** A skill discovered in the Skills folder. */
 export interface SkillEntry {
@@ -29,7 +28,6 @@ export interface SkillMeta {
   description: string
   folders: string[]
   manual: boolean
-  servers: string[]
 }
 
 const isSkillEntryFile = (path: string) => basename(path).toLowerCase() === 'skill.md'
@@ -105,14 +103,7 @@ export function skillMeta(text: string): SkillMeta {
     : []
   const manualField = field('manual')
   const manual = manualField?.type === 'Checkbox' && manualField.value === 'true'
-  const rawServers = field('servers')
-  const servers = rawServers
-    ? rawServers.value
-        .split(',')
-        .map((item) => item.trim().replace(/^@/, ''))
-        .filter((item, i, all) => item && all.indexOf(item) === i)
-    : []
-  return { description, folders, manual, servers }
+  return { description, folders, manual }
 }
 
 /** Whether a skill's folder restriction matches any of the active vault paths. */

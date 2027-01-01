@@ -304,7 +304,7 @@ export function commandChoices(
   return commands.filter((command) => !!command)
 }
 
-const unread: SkillMeta = { description: '', folders: [], manual: false, servers: [] }
+const unread: SkillMeta = { description: '', folders: [], manual: false }
 
 /**
  * The skills matching the query after "/", in-scope and global ones first.

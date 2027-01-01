@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getTasks, runTask, switchTask, type ServerTool, type Task, type TaskList } from '../api'
 import { sha256 } from '../lib/sha256'
 import type { Vault } from '../sync/types'
-import { automationEntries } from '../vault/skills'
+import { automationNotes } from '../vault/noteFolders'
 
 /** The scheduled tasks of the vault, as the server knows them. */
 export interface Tasks {
@@ -44,7 +44,8 @@ export function useTasks(vault: Vault, configured: boolean): Tasks {
   // The server reads the automations from their notes, so every new version of one counts.
   const notes = useMemo(
     () =>
-      automationEntries(entries)
+      automationNotes
+        .notes(entries)
         .map(({ path, hash }) => path + hash)
         .join('\n'),
     [entries],

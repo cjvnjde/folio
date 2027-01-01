@@ -53,10 +53,10 @@ export function PurposeCard({
   const [open, setOpen] = useState(false)
   const rest = useEffectEvent(async (target: Element, shown: AbortSignal) => {
     const row = target.closest<HTMLElement>('.fn-item')
-    const id = row?.closest<HTMLElement>('[data-entry], [data-id]')?.dataset
+    const id = row?.closest<HTMLElement>('[data-entry]')?.dataset.entry
     // The buttons in a row say what they do themselves, and a new name is written in it.
     if (!row || !id || target.closest('.fn-add, .fn-rename')) return
-    const text = await readPurpose(tree, read, id.entry ?? id.id!)
+    const text = await readPurpose(tree, read, id)
     if (!text || shown.aborted) return
     hideTitle(row, shown)
     setCard({ row, text })
