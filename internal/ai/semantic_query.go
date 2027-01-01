@@ -102,6 +102,9 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) ([]v
 			}
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if len(bestByEntry) == 0 {
 		return nil, nil
 	}
