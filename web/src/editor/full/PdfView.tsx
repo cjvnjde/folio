@@ -50,6 +50,10 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
     setCurrent(number)
     page.look({ page: number })
   })
+  // The search can be open before the PDF is there, and stays open for its new content.
+  const searchAgain = useEffectEvent((paper: Paper) => {
+    if (query) paper.find(query)
+  })
   useEffect(() => {
     const ended = new AbortController()
     const { signal } = ended
@@ -69,16 +73,16 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
         failed: (error) => setProblem(errorMessage(error)),
       })
       show(paper.page)
+      let searches = false
       page.shows((place) => {
         paper.go(place)
-        if (place.find !== undefined) {
-          setQuery(place.find)
-          if (place.find) paper.find(place.find)
-        } else if (!place.page && place.words) {
-          setQuery(place.words)
-          paper.find(place.words)
-        }
+        const query = place.find ?? (place.page ? undefined : place.words)
+        if (query === undefined) return
+        searches = true
+        setQuery(query)
+        if (query) paper.find(query)
       })
+      if (!searches) searchAgain(paper)
       setPaper(paper)
       page.takeFocus()
     }

@@ -63,6 +63,24 @@ async function open() {
   }
 }
 
+it('looks for what was typed while the PDF was loading, and again in its new content', async () => {
+  const { page, search, ready, replace } = await open()
+  act(() => page.find!())
+  await act(async () => type(search(), 'rain'))
+  expect(await ready()).toHaveBeenCalledExactlyOnceWith('rain')
+  expect(document.activeElement).toBe(search())
+  await replace()
+  expect(await ready(2)).toHaveBeenCalledExactlyOnceWith('rain')
+  expect(search().value).toBe('rain')
+})
+
+it('looks once for the words that it opens with', async () => {
+  const { page, search, ready } = await open()
+  act(() => page.show({ page: 2, find: 'rain' }))
+  expect(await ready()).toHaveBeenCalledExactlyOnceWith('rain')
+  expect(search().value).toBe('rain')
+})
+
 it('leaves the keyboard to the chat when the PDF gets new content', async () => {
   const { page, ready, replace } = await open()
   await ready()
