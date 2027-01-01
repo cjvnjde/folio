@@ -8,7 +8,6 @@ import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { containing, SuggestField } from '../ui/SuggestField'
 import { notify } from '../ui/Toasts'
-import { automationNotes, skillNotes } from '../vault/noteFolders'
 import {
   dates,
   intervals,
@@ -18,7 +17,7 @@ import {
   type Rhythm,
   type Schedule,
 } from './schedule'
-import { explainTarget, readTarget, targets, writeTarget } from './target'
+import { explainTarget, isProtected, readTarget, targets, writeTarget } from './target'
 import type { Tasks } from './useTasks'
 
 const rhythms: { value: Rhythm; label: string }[] = [
@@ -88,8 +87,7 @@ export function ScheduleDialog({
   const { rhythm } = schedule
   const sentence = writeSchedule(schedule)
   const writes = readTarget(target, vault.entries)
-  const complete =
-    !!sentence && !!writes && !automationNotes.has(writes + '/') && !skillNotes.has(writes + '/')
+  const complete = !!sentence && !!writes && !isProtected(writes)
   // A server that isn't set up any more stays in sight until the owner takes it out.
   const gone = (task?.servers ?? []).filter((server) => !servers.includes(server))
   // Who doesn't want to be asked leaves it to the assistant which servers it needs.

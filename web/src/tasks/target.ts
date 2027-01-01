@@ -20,20 +20,21 @@ export function readTarget(typed: string, entries: Entry[]) {
 /** The other way round, for the field. */
 export const writeTarget = (path: string) => path && (/\.md$/i.test(path) ? withoutEnding(path) : path + '/')
 
-const protectedTarget = (path: string) => automationNotes.has(path + '/') || skillNotes.has(path + '/')
+/** Automations and skills tell the assistant what to do, so an automation can't write to them. */
+export const isProtected = (path: string) => automationNotes.has(path + '/') || skillNotes.has(path + '/')
 
-/** What the field suggests. Automations and skills can't be written to. */
+/** What the field suggests. */
 export const targets = (entries: Entry[]) =>
   entries
-    .filter(({ kind, deleted, path }) => !deleted && kind !== 'asset' && !protectedTarget(path))
+    .filter(({ kind, deleted, path }) => !deleted && kind !== 'asset' && !isProtected(path))
     .map(({ path }) => writeTarget(path))
     .sort((a, b) => a.localeCompare(b))
 
 /** Tells the owner what can change. */
 export function explainTarget(path: string, entries: Entry[]) {
   if (!path) return ''
-  if (automationNotes.has(path + '/')) return 'An automation can’t write to automations.'
-  if (skillNotes.has(path + '/')) return 'An automation can’t write to skills.'
+  if (isProtected(path))
+    return `An automation can’t write to ${skillNotes.has(path + '/') ? 'skills' : 'automations'}.`
   if (/\.md$/i.test(path))
     return live(entries, path, 'note')
       ? 'A run can change this note and nothing else.'
