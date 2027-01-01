@@ -96,7 +96,9 @@
 }
 .topbar .chat-tools {
   margin-left: auto;
-  min-width: 0;
+}
+.topbar .chat-tools .ai-models {
+  overflow: hidden;
 }
 .topbar .chat-tools:empty {
   display: none;
