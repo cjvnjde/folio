@@ -203,31 +203,66 @@ func (w *work) seen() (list []*message) {
 	return list
 }
 
+// maxShownToolPictures caps how many tool-returned images stay visible in
+// context at once (user-uploaded photos are not counted). Evicting in batches
+// down to enoughToolPictures avoids breaking prompt caching on every step, and
+// save_file still finds evicted MCP pictures in w.received.
+const (
+	maxShownToolPictures = 12
+	enoughToolPictures   = 6
+)
+
+func isToolPictureMessage(m message) bool {
+	return len(m.pictures()) > 0 && !jsontext.Value(m.text()).IsValid()
+}
+
 // fewerPictures takes out the oldest pictures when they get too much for one request, and
 // for good. It goes far below the limit, because the provider has to read everything after
 // the first change again.
 func (s *Service) fewerPictures(ctx context.Context, w *work) error {
 	size := (message{Content: w.media}).pictureBytes()
-	for _, m := range slices.Concat(w.seen(), w.views()) {
+	toolPics := 0
+	for _, m := range w.seen() {
 		size += m.pictureBytes()
+		if isToolPictureMessage(*m) {
+			toolPics += len(m.pictures())
+		}
 	}
-	if size <= shownBytes {
+	for _, m := range w.views() {
+		size += m.pictureBytes()
+		toolPics += len(m.pictures())
+	}
+	overBytes := size > shownBytes
+	overCount := toolPics > maxShownToolPictures
+	if !overBytes && !overCount {
 		return nil
 	}
 	const enough = shownBytes / 4 * 3
+	needBytes := func() bool { return overBytes && size > enough }
+	needCount := func() bool { return overCount && toolPics > enoughToolPictures }
 	all := size
 	for _, t := range w.earlier {
 		before := size
 		for i := range t.transcript {
 			m := &t.transcript[i]
-			if size <= enough && before == size || t.summary != "" {
+			if t.summary != "" {
 				break
 			}
-			// A message is saved as a whole, so all of its pictures go.
-			size -= m.pictureBytes()
-			m.unsee(toMakeRoom)
+			isTool := isToolPictureMessage(*m)
+			evictForBytes := needBytes() || (overBytes && before > size)
+			evictForCount := isTool && needCount()
+			if !evictForBytes && !evictForCount {
+				continue
+			}
+			if n := len(m.pictures()); n > 0 {
+				size -= m.pictureBytes()
+				if isTool {
+					toolPics -= n
+				}
+				m.unsee(toMakeRoom)
+			}
 		}
-		if before > size {
+		if overBytes && before > size {
 			if err := s.forgetPictures(ctx, t.id); err != nil {
 				return err
 			}
@@ -235,8 +270,16 @@ func (s *Service) fewerPictures(ctx context.Context, w *work) error {
 	}
 	// The run itself saves these.
 	for i := range w.attempt.messages {
-		if m := &w.attempt.messages[i]; size > enough {
+		m := &w.attempt.messages[i]
+		isTool := isToolPictureMessage(*m)
+		if !needBytes() && !(isTool && needCount()) {
+			continue
+		}
+		if n := len(m.pictures()); n > 0 {
 			size -= m.pictureBytes()
+			if isTool {
+				toolPics -= n
+			}
 			m.unsee(toMakeRoom)
 		}
 	}
@@ -250,12 +293,15 @@ func (s *Service) fewerPictures(ctx context.Context, w *work) error {
 	}
 	for i := range w.toolHistory {
 		m := &w.toolHistory[i]
-		if size <= enough || i > latest && size <= shownBytes {
+		if (!needBytes() && !needCount()) || (i > latest && size <= shownBytes) {
 			break
 		}
 		if m.view != nil {
-			size -= m.pictureBytes()
-			m.unsee(toMakeRoom)
+			if n := len(m.pictures()); n > 0 {
+				size -= m.pictureBytes()
+				toolPics -= n
+				m.unsee(toMakeRoom)
+			}
 		}
 	}
 	return nil

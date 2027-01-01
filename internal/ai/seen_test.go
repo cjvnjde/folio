@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"folio/internal/tools"
 	"folio/internal/vault"
 )
 
@@ -302,5 +303,52 @@ func TestCopiesOfPicturesGoWithTheChat(t *testing.T) {
 	}
 	if n := s.kept(t); n != 0 {
 		t.Errorf("%d copies that nobody has", n)
+	}
+}
+
+func TestFewerPicturesCapsToolPicturesWithoutEvictingUserPhotos(t *testing.T) {
+	_, s, _, _ := eyeFixture(t)
+	userMsg := message{
+		Role: "user",
+		Content: []contentPart{
+			textPart(`{"instruction":"scan these"}`),
+			imagePart("image/png", samplePNG),
+			imagePart("image/png", samplePNG),
+		},
+	}
+	w := &work{
+		earlier: []turn{{id: "t1", transcript: []message{userMsg}}},
+	}
+	// Add 14 small tool pictures across earlier steps and 2 in the latest step
+	// (well under shownBytes = 20 MiB, but over maxShownToolPictures = 12).
+	for i := range 8 {
+		w.toolHistory = append(w.toolHistory,
+			message{Role: "assistant", ToolCalls: []toolCall{toolCallOf(fmt.Sprintf("c%d", i), "lookup", `{}`)}},
+			message{Role: "tool", ToolCallID: fmt.Sprintf("c%d", i), Content: `{"ok":true}`},
+		)
+		w.show([]tools.Media{
+			{Path: fmt.Sprintf("Picture p-%d-0", i), Type: "image/png", Data: samplePNG},
+			{Path: fmt.Sprintf("Picture p-%d-1", i), Type: "image/png", Data: samplePNG},
+		})
+	}
+
+	if err := s.fewerPictures(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	// User's 2 uploaded photos must stay untouched.
+	if got := len(w.earlier[0].transcript[0].pictures()); got != 2 {
+		t.Fatalf("expected user photos untouched (2), got %d", got)
+	}
+	// Remaining visible tool pictures must be capped down to enoughToolPictures (6),
+	// and the latest step's 2 pictures must still be visible.
+	visible := 0
+	for _, m := range w.toolHistory {
+		visible += len(m.pictures())
+	}
+	if visible != enoughToolPictures {
+		t.Fatalf("expected %d visible tool pictures after cap, got %d", enoughToolPictures, visible)
+	}
+	if got := len(w.toolHistory[len(w.toolHistory)-1].pictures()); got != 1 {
+		t.Fatalf("expected latest step picture to remain visible, got %d", got)
 	}
 }

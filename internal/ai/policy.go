@@ -210,9 +210,18 @@ func (w *work) recall() {
 			w.learn(topic.Name)
 		}
 	}
-	// What the model loads later is in its results.
+	// What the model loads later is in its results. On a warm chat, deliver newly
+	// recalled topics in this turn's user message instead of mutating w.known, so
+	// the cached system prompt prefix stays identical.
 	if w.warm {
-		w.known = append(slices.Clip(w.known), w.topics[before:]...)
+		for _, name := range w.topics[before:] {
+			if topic, ok := tools.TopicNamed(name); ok {
+				if w.in.Guides == nil {
+					w.in.Guides = map[string]string{}
+				}
+				w.in.Guides[topic.Name] = topic.Text
+			}
+		}
 	} else {
 		w.known = w.topics
 	}

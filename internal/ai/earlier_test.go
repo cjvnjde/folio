@@ -265,6 +265,55 @@ func TestASummaryIsTheNextMessageOfTheChat(t *testing.T) {
 	}
 }
 
+func TestWarmTopicRecallPreservesSystemPromptCache(t *testing.T) {
+	type sentRequest struct {
+		Messages []jsontext.Value `json:"messages"`
+		Tools    jsontext.Value   `json:"tools"`
+	}
+	var requests []sentRequest
+	_, _, mux := providerFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var in sentRequest
+		if err := json.UnmarshalRead(r.Body, &in); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if len(in.Messages) > 0 && strings.Contains(string(in.Messages[0]), "Name a chat by its topic.") {
+			sendChunks(w, "Title")
+			return
+		}
+		requests = append(requests, in)
+		sendChunks(w, "ok")
+	})
+	q := snapshot("first", "hello there")
+	q.ConversationID = "warm-topic-chat"
+	if _, e := runEvents(t, mux, q); e.Error != "" {
+		t.Fatal(e.Error)
+	}
+	// Follow-up warm turn triggers the "widgets" guide topic (no extra tools).
+	q.ID, q.Prompt = "second", "make an interactive html widget"
+	if _, e := runEvents(t, mux, q); e.Error != "" {
+		t.Fatal(e.Error)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("expected 2 chat requests, got %d", len(requests))
+	}
+	if !bytes.Equal(requests[0].Messages[0], requests[1].Messages[0]) {
+		t.Fatalf("system prompt mutated on warm topic recall, busting prompt cache")
+	}
+	if !bytes.Equal(requests[0].Tools, requests[1].Tools) {
+		t.Fatalf("tools mutated on warm topic recall")
+	}
+	var lastMsg struct {
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal(requests[1].Messages[len(requests[1].Messages)-1], &lastMsg); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(lastMsg.Content, `"guides":{"widgets":`) {
+		t.Fatalf("expected widgets guide in turn user message, got %.400s", lastMsg.Content)
+	}
+}
+
 // After a model that reads more, a chat can be too long for the one that has to
 // summarize it. The latest messages are what it goes on from.
 func TestAChatThatIsTooLongToSummarizeAtOnce(t *testing.T) {

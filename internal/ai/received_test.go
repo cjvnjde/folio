@@ -319,6 +319,34 @@ func TestTooManyPicturesFromServers(t *testing.T) {
 	}
 }
 
+func TestReceiveDeduplicatesAlreadyShownPictures(t *testing.T) {
+	w := &work{}
+	p1 := received{ID: "pic-1", Data: samplePNG}
+	p2 := received{ID: "pic-2", Data: pngOf(t, 2, 2)}
+
+	// First receive shows p1.
+	first := w.receive([]received{p1})
+	if len(first) != 1 || first[0].Path != shownAs("pic-1") {
+		t.Fatalf("expected pic-1 to be shown, got %+v", first)
+	}
+	// Simulate the picture being added to toolHistory as a view message.
+	w.show(first)
+
+	// Receiving pic-1 again (e.g. lookup + save returning the same image) and
+	// duplicate pic-2 in the same batch should only emit pic-2 once.
+	second := w.receive([]received{p1, p2, p2})
+	if len(second) != 1 || second[0].Path != shownAs("pic-2") {
+		t.Fatalf("expected only pic-2 once, got %+v", second)
+	}
+	// Both remain available for save_file via w.sent.
+	if _, ok := w.sent("pic-1"); !ok {
+		t.Fatal("expected pic-1 to remain available in w.received")
+	}
+	if _, ok := w.sent("pic-2"); !ok {
+		t.Fatal("expected pic-2 to remain available in w.received")
+	}
+}
+
 func TestDownloadingSubtitles(t *testing.T) {
 	const address, film = "https://films.example/alien.srt", "1\n00:00:01,000 --> 00:00:03,000\nI had to pull some strings\n"
 	step := 0

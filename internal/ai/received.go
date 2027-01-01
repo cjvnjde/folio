@@ -83,12 +83,31 @@ func (w *work) lookAt(sent []mcpclient.Picture, fields tools.Fields) (list []rec
 	return list
 }
 
+// hasShownPicture reports whether a picture with this ID is already visible
+// in the current conversation context (not yet evicted by unsee).
+func (w *work) hasShownPicture(id string) bool {
+	label := shownAs(id) + ":"
+	for _, m := range w.seen() {
+		if m.text() == label && len(m.pictures()) > 0 {
+			return true
+		}
+	}
+	for _, m := range w.toolHistory {
+		if m.text() == label && len(m.pictures()) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // receive keeps the pictures and generated files of a result, and returns the
-// images that the model sees of them.
+// images that the model sees of them. Pictures already visible in context are
+// kept in w.received for save_file without injecting duplicate image messages.
 func (w *work) receive(list []received) (media []tools.Media) {
+	added := map[string]bool{}
 	for _, p := range list {
 		w.received = append(slices.DeleteFunc(w.received, func(old received) bool { return old.ID == p.ID }), p)
-		if !p.isImage() || w.unseen != "" {
+		if !p.isImage() || w.unseen != "" || added[p.ID] || w.hasShownPicture(p.ID) {
 			continue
 		}
 		one := tools.Media{Path: shownAs(p.ID), Type: http.DetectContentType(p.Data), Data: p.Data}
@@ -99,6 +118,7 @@ func (w *work) receive(list []received) (media []tools.Media) {
 			}
 			one.Type, one.Data = "image/jpeg", small
 		}
+		added[p.ID] = true
 		media = append(media, one)
 	}
 	size := 0

@@ -35,6 +35,9 @@ type input struct {
 	sentRules
 	sentSkills
 	sentFolder
+	// Guides are newly recalled guide topics delivered in this turn's message on
+	// warm chats so the cached system prompt prefix stays unchanged.
+	Guides map[string]string `json:"guides,omitempty"`
 	// Changed are the paths of files that differ from what the model has: sendChanged.
 	Changed      []string       `json:"changed,omitempty"`
 	Files        []fileLink     `json:"files,omitempty"`
