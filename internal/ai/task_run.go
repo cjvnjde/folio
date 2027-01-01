@@ -68,7 +68,7 @@ func (s *Service) clearInterrupted() error {
 		if !a.Running {
 			continue
 		}
-		last := TaskResult{At: a.Started, Failed: true, Text: "Folio stopped during this run. " + left(a.Saving)}
+		last := TaskResult{At: a.Started, Failed: true, Text: stoppedByServer + left(a.Saving)}
 		if last.At.IsZero() {
 			last.At = a.Handled // An older Folio noted the run.
 		}
@@ -80,6 +80,8 @@ func (s *Service) clearInterrupted() error {
 	}
 	return nil
 }
+
+const stoppedByServer = "Folio stopped during this run. "
 
 // left says what a run that never came to its end left in the notes. A run
 // saves its changes one after the other at its end, and nothing before.
@@ -245,9 +247,12 @@ func (s *Service) startTask(t templates.Task, doc vault.Document, planned bool) 
 		}
 		a.Running, a.Started, a.Saving = false, time.Time{}, false
 		switch {
-		case again:
+		case again && planned:
 			// It did nothing yet, so it can start again together with the server.
 			a.Handled = before
+		case again:
+			// Its time has not come, so nothing starts it again.
+			a.Last = &TaskResult{At: result.At, Failed: true, Text: stoppedByServer + left(false)}
 		case !result.Failed:
 			a.Last, a.Failures = &result, 0
 		default:

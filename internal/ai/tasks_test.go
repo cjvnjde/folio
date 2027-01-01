@@ -774,6 +774,25 @@ func TestTheServerStopsDuringARun(t *testing.T) {
 
 // A server that starts again knows of a run only what the table says. Until a
 // run saves its changes, it left nothing in the notes.
+// A run that the owner started isn't due when the server starts again.
+func TestTheServerStopsDuringARunOfTheOwner(t *testing.T) {
+	entered := make(chan struct{})
+	s, store, mux, now := taskFixture(t, taskText, func(_ http.ResponseWriter, r *http.Request, _ providerInput) {
+		close(entered)
+		<-r.Context().Done()
+	})
+	turnOn(t, mux)
+	call(t, mux, "POST", "/api/ai/tasks/"+taskID+"/run", nil, 200)
+	<-entered
+	next, mux := restarted(t, s, store)
+	next.tasks.now = func() time.Time { return *now }
+	due(t, next)
+	task := seen(t, mux)
+	if !task.On || task.Running || task.Last == nil || !task.Last.Failed || task.Last.Text != stoppedByServer+left(false) {
+		t.Errorf("%+v, %+v", task, task.Last)
+	}
+}
+
 func TestFolioStopsWhileARunSaves(t *testing.T) {
 	var s *Service
 	var asking, saving agreement
