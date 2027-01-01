@@ -210,7 +210,7 @@ function followViewport(field: DrawingField) {
 
 // An open equation, diagram or picture, the toolbars, and the menus that open from them.
 const editingTools =
-  '.folio-equation, .folio-diagram, .picture-editor, .folio-edit-tools, .folio-diagram-layer, .folio-view-tools, .folio-view-layer, [data-base-ui-inert]'
+  '.folio-equation, .folio-diagram, .picture-editor, .folio-edit-tools, .folio-diagram-layer, .folio-view-tools, .folio-view-layer, .context-backdrop, [data-base-ui-inert]'
 
 // Closes the Markdown of a block, an equation or the toolbar of a view on a click
 // outside of it.

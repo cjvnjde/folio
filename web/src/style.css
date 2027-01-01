@@ -1074,6 +1074,14 @@ dialog::backdrop {
   color: var(--fg);
 }
 /* Every list of actions, choices or suggestions that opens over the page. */
+.context-backdrop {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+.context-backdrop[data-closed] {
+  pointer-events: none;
+}
 .menu {
   padding: 5px;
   width: min(224px, calc(100vw - 16px));

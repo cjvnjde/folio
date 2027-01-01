@@ -1,6 +1,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { BackCloses } from './BackCloses'
+import { ContextBackdrop } from './ContextBackdrop'
 import { takeFocus } from './takeFocus'
 import { shareTouch } from './typing'
 
@@ -39,9 +40,11 @@ export function RowMenu({
   // The menu keeps its items while it closes, and when its row goes away.
   const shown = useRef({ label, items })
   if (items) shown.current = { label, items }
+  const ownActions = useRef<ContextMenu.Root.Actions>(null)
+  const menuActions = actions ?? ownActions
   return (
     <ContextMenu.Root
-      actionsRef={actions}
+      actionsRef={menuActions}
       onOpenChange={(opens, details) => {
         if (!opens) {
           // What an item opens takes the focus after this, and gives it back to the row.
@@ -60,6 +63,7 @@ export function RowMenu({
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
+        <ContextBackdrop layer="z-100" actions={menuActions} />
         <ContextMenu.Positioner className="z-100" sideOffset={3}>
           <ContextMenu.Popup className="menu" aria-label={shown.current.label} finalFocus={false}>
             {shown.current.items}

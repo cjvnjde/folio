@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import type { BlockLayout } from '../api'
 import { BackCloses } from '../ui/BackCloses'
+import { ContextBackdrop } from '../ui/ContextBackdrop'
 import { copyImage, copyText } from '../ui/clipboard'
 import { keys } from '../ui/shortcuts'
 import { keyboardClosed, shareTouch, touchMenu } from '../ui/typing'
@@ -214,6 +215,7 @@ export function EditorMenu({ props, host, view, attach }: Props) {
   const [block, setBlock] = useState<BlockMenu>()
   const [spelled, setSpelled] = useState<ReturnType<typeof wordUnder>>()
   const [canvas, setCanvas] = useState<ReturnType<NonNullable<ReturnType<typeof canvasMenus.get>>>>()
+  const menuActions = useRef<ContextMenu.Root.Actions>(null)
   // Back in the editor, a phone opens its keyboard. After a long press on a
   // picture that is only wanted if the note was being written.
   const reading = useRef(false)
@@ -264,8 +266,9 @@ export function EditorMenu({ props, host, view, attach }: Props) {
     }
     setSelected(!view().state.selection.main.empty)
   }
+  const layer = canvas ? 'folio-diagram-layer z-50' : 'z-50'
   return (
-    <ContextMenu.Root onOpenChange={(shown, { event }) => shown && open(event)}>
+    <ContextMenu.Root actionsRef={menuActions} onOpenChange={(shown, { event }) => shown && open(event)}>
       <ContextMenu.Trigger
         className="folio-editor-host"
         ref={host}
@@ -278,7 +281,8 @@ export function EditorMenu({ props, host, view, attach }: Props) {
         }}
       />
       <ContextMenu.Portal>
-        <ContextMenu.Positioner className={canvas ? 'folio-diagram-layer z-50' : 'z-50'}>
+        <ContextBackdrop layer={layer} actions={menuActions} />
+        <ContextMenu.Positioner className={layer}>
           <ContextMenu.Popup className="menu" aria-label="Editor actions" finalFocus={returns}>
             {!canvas && spelled && <SpellingItems {...spelled} view={view} />}
             {canvas ? (
