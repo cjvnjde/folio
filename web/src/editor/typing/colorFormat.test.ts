@@ -157,14 +157,78 @@ describe('inline highlight color formatting', () => {
     const step1 = editorState('hello ‸world‸')
     const colored = step1.update(textColorFormat(step1, 'red')).state
     const both = colored.update(highlightColorFormat(colored, 'yellow')).state
-    expect(show(both)).toBe('hello <span style="color:#c43343">==‸world‸==</span>')
+    expect(show(both)).toBe('hello ==<span style="color:#c43343">‸world‸</span>==')
     expect(activeColors(both)).toEqual({ text: 'red', highlight: 'yellow' })
     const uncolored = both.update(textColorFormat(both, 'default')).state
-    expect(show(uncolored)).toBe('hello ‸==world==‸')
+    expect(show(uncolored)).toBe('hello ==‸world‸==')
     expect(activeColors(uncolored)).toEqual({ text: '', highlight: 'yellow' })
     const plain = uncolored.update(highlightColorFormat(uncolored, 'none')).state
     expect(show(plain)).toBe('hello ‸world‸')
     expect(activeColors(plain)).toEqual({ text: '', highlight: '' })
+  })
+
+  it('splits nested color and highlight spans cleanly on partial selections without exposing raw HTML', () => {
+    // Reproduces selecting from plain text partway into a red + blue-highlighted phrase.
+    const doc =
+      'P‸lain text with <span style="color:#c43343"><mark style="background:#dcebff">c‸olored highlight</mark></span> words.'
+    const state = editorState(doc)
+    const next = state.update(textColorFormat(state, 'yellow')).state
+    expect(show(next)).toBe(
+      'P<span style="color:#946300">‸lain text with</span> <mark style="background:#dcebff"><span style="color:#946300">c‸</span><span style="color:#c43343">olored highlight</span></mark> words.',
+    )
+    expect(visible(next)).toBe('Plain text with colored highlight words.')
+    expect(activeColors(next)).toEqual({ text: 'yellow', highlight: null })
+
+    // Selecting strictly inside nested <span style="color:..."><mark style="background:...">...
+    const inner = editorState(
+      '<span style="color:#c43343"><mark style="background:#dcebff">‸colored‸ highlight</mark></span>',
+    )
+    const recolored = inner.update(textColorFormat(inner, 'yellow')).state
+    expect(show(recolored)).toBe(
+      '<mark style="background:#dcebff"><span style="color:#946300">‸colored‸</span> <span style="color:#c43343">highlight</span></mark>',
+    )
+    expect(visible(recolored)).toBe('colored highlight')
+
+    const cleared = inner.update(textColorFormat(inner, 'default')).state
+    expect(show(cleared)).toBe(
+      '<mark style="background:#dcebff">‸colored‸ <span style="color:#c43343">highlight</span></mark>',
+    )
+    expect(visible(cleared)).toBe('colored highlight')
+
+    // Partially crossing bold emphasis while coloring.
+    const boldCross = editorState('‸Hello **bold‸ colored** world')
+    const boldColored = boldCross.update(textColorFormat(boldCross, 'red')).state
+    expect(show(boldColored)).toBe('<span style="color:#c43343">‸Hello **bold‸**</span> **colored** world')
+    expect(visible(boldColored)).toBe('Hello bold colored world')
+
+    // Partially crossing a highlight while re-highlighting.
+    const hlCross = editorState('Plain ‸text <mark style="background:#dcebff">col‸ored</mark> end')
+    const reHl = hlCross.update(highlightColorFormat(hlCross, 'green')).state
+    expect(show(reHl)).toBe(
+      'Plain <mark style="background:#d9f2e2">‸text col‸</mark><mark style="background:#dcebff">ored</mark> end',
+    )
+    expect(visible(reHl)).toBe('Plain text colored end')
+
+    // Partially crossing ==yellow== + red text, then applying another highlight on the same selection.
+    const yellowRed = editorState('P‸lain ==<span style="color:#c43343">c‸olored</span>== end')
+    const stepA = yellowRed.update(textColorFormat(yellowRed, 'blue')).state
+    expect(visible(stepA)).toBe('Plain colored end')
+    expect(activeColors(stepA)).toEqual({ text: 'blue', highlight: null })
+    const stepB = stepA.update(highlightColorFormat(stepA, 'purple')).state
+    expect(visible(stepB)).toBe('Plain colored end')
+    expect(activeColors(stepB)).toEqual({ text: 'blue', highlight: 'purple' })
+
+    // Partially crossing bold inside a colored span, with no space at the split boundary.
+    const midWordBold = editorState('P‸lain <span style="color:#c43343">**c‸olored**</span> end')
+    const splitBold = midWordBold.update(textColorFormat(midWordBold, 'blue')).state
+    expect(visible(splitBold)).toBe('Plain colored end')
+    expect(activeColors(splitBold)).toEqual({ text: 'blue', highlight: '' })
+
+    // Selecting partially across inline code keeps the code span whole (never injects HTML inside backticks).
+    const codeCross = editorState('See ‸the `co‸de` here')
+    const codeColored = codeCross.update(textColorFormat(codeCross, 'red')).state
+    expect(show(codeColored)).toBe('See <span style="color:#c43343">‸the `code`‸</span> here')
+    expect(visible(codeColored)).toBe('See the code here')
   })
 
   it('reports activeColors accurately for plain, uniform, custom, and mixed selections', () => {
