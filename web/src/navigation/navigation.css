@@ -518,12 +518,14 @@
   min-width: 100%;
   width: max-content;
   padding-bottom: 32px;
+  --row-hover: var(--hover);
   --tree-guide: var(--line);
   --tree-guide-outer: color-mix(in srgb, var(--fg) 18%, transparent);
   --tree-guide-hover: color-mix(in srgb, var(--fg) 30%, transparent);
   --tree-guide-active: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 [data-theme='dark'] .fn-tree {
+  --row-hover: #232323;
   --tree-guide: #ffffff1c;
   --tree-guide-outer: #ffffff2e;
   --tree-guide-hover: #ffffff4a;
@@ -586,18 +588,19 @@
   transition: background-color var(--quick);
 }
 .fn-tree .fn-item {
-  --row-tint: transparent;
+  --row-bg: var(--panel);
+  --row-end: 10px;
   width: 100%;
   min-width: var(--view-w);
-  padding-inline: var(--indent) 10px;
+  padding-inline: var(--indent) var(--row-end);
 }
 @media (hover: hover) {
   .fn-tree .fn-item:hover {
-    --row-tint: var(--hover);
+    --row-bg: var(--row-hover);
   }
 }
 .fn-tree .fn-item:active:not(:has(button:active)) {
-  --row-tint: var(--hover);
+  --row-bg: var(--row-hover);
 }
 .fn-item .fn-arrow {
   width: 14px;
@@ -651,7 +654,7 @@
   color: var(--fg);
 }
 .fn-tree .fn-item:is([aria-selected='true'], [aria-current]) {
-  --row-tint: color-mix(in srgb, var(--fg) 9%, transparent);
+  --row-bg: color-mix(in srgb, var(--fg) 9%, var(--panel));
 }
 .fn-item:is([aria-selected='true'], [aria-current]) svg {
   color: inherit;
@@ -660,7 +663,7 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .fn-tree .fn-item[data-picked] {
-  --row-tint: color-mix(in srgb, var(--accent) 16%, transparent);
+  --row-bg: color-mix(in srgb, var(--accent) 16%, var(--panel));
 }
 .fn-item[data-context] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 38%, transparent);
@@ -669,7 +672,7 @@
   background: var(--hover);
 }
 .fn-tree .fn-item[data-context]:not([data-picked]) {
-  --row-tint: var(--hover);
+  --row-bg: var(--row-hover);
 }
 .fn-item .fn-add {
   width: var(--button-s);
@@ -683,27 +686,26 @@
   z-index: 4;
   display: flex;
   justify-content: flex-end;
-  align-items: center;
+  align-items: stretch;
+  align-self: stretch;
   flex: none;
   width: 0;
-  height: 100%;
   overflow: visible;
   margin-inline-start: auto;
+  margin-inline-end: calc(-1 * var(--row-end));
 }
-/* Two-layer gradient composites semi-transparent tints (like dark-mode --hover)
-   over opaque --panel so long labels never bleed through behind sticky actions. */
+/* Single opaque gradient matches the row's exact composited background
+   so long labels fade cleanly behind sticky actions with no visible seam. */
 .fn-tree .fn-item-actions-inner {
   --actions-dir: to right;
   display: flex;
   align-items: center;
+  align-self: stretch;
   gap: 2px;
   flex: none;
-  height: 100%;
-  padding-inline: 22px 4px;
+  padding-inline: 22px 5px;
   border-radius: 0 var(--corner-m) var(--corner-m) 0;
-  background:
-    linear-gradient(var(--actions-dir), transparent, var(--row-tint) 18px),
-    linear-gradient(var(--actions-dir), transparent, var(--panel) 18px);
+  background: linear-gradient(var(--actions-dir), transparent, var(--row-bg) 18px);
 }
 .fn-tree .fn-item-actions-inner:dir(rtl) {
   --actions-dir: to left;
@@ -753,7 +755,7 @@
     display: none;
   }
   .fn-tree .fn-item[data-actions] {
-    padding-inline-end: 44px;
+    --row-end: 44px;
   }
   .fn-tree .fn-item-actions-inner {
     padding-inline: 16px 0;
@@ -855,7 +857,7 @@
   box-shadow: inset 0 0 0 1px var(--accent);
   color: var(--accent);
   background: var(--tint);
-  --row-tint: var(--tint);
+  --row-bg: var(--tint);
 }
 .fn-tree-wrap > .fn-drop[data-target] {
   background: var(--tint);
