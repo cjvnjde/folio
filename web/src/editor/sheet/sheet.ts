@@ -9,15 +9,17 @@ import { saveAsset } from '../media/asset'
 import { fileButtons, showError, showTools } from '../parts/blockTools'
 import type { Context } from '../render/markup'
 import type { DrawnTab } from './drawSheet'
+import type { InlineController } from './inlineSheet'
 import { tabInFormula } from './places'
 import { cellName } from './range'
 
-// A sheet in a note: a window onto its cells, which shows what the formulas give. It opens over
-// the page to change it.
+// A sheet in a note: a window onto its cells, which shows what the formulas give. Cells can be
+// edited directly inline like a regular table, or opened at full size over the page.
 
 /** What it needs of a note. An older version that only shows has less. */
 type SheetContext = Pick<Context, 'signal' | 'showTools'> & {
-  props: Pick<Context['props'], 'assetURL'> & Partial<Pick<Context['props'], 'entries' | 'onError'>>
+  props: Pick<Context['props'], 'assetURL'> &
+    Partial<Pick<Context['props'], 'entries' | 'onError' | 'editAsset'>>
 } & Partial<Pick<Context, 'lookups' | 'editEmbed'>>
 
 /** Draws the words of a cell with a link, or nothing if nobody can follow it here. */
@@ -79,7 +81,18 @@ export async function sheetWindow(
   const body = document.createElement('span')
   body.className = 'fr-projection'
   host.replaceChildren(body)
-  const change = ctx.editEmbed && (() => expand(host, entry as Entry))
+  let currentEntries = props.entries ?? []
+  let inline: InlineController | undefined
+  let loadingInline: Promise<InlineController> | undefined
+  const canInline = Boolean(ctx.editEmbed && props.editAsset && version === undefined)
+  const change =
+    ctx.editEmbed &&
+    (() => {
+      const place = inline?.place()
+      void (inline ? inline.flush() : Promise.resolve()).then(() => {
+        if (!signal.aborted) expand(host, entry as Entry, undefined, place ? { place } : undefined)
+      })
+    })
   const download = () =>
     props.assetURL(id).then(
       (url) => saveAsset(name, url),
@@ -87,7 +100,78 @@ export async function sheetWindow(
     )
   const buttons = fileButtons(name, open, () => void download(), change && { subject: 'sheet', act: change })
   showTools(host, ctx.showTools, 'sheet', buttons)
-  if (change) {
+
+  const found = new Set<string>()
+  const findSheet = (target: string, entries = currentEntries) => {
+    if (!lookups || found.has(target)) return resolve(target, true, path, entries)
+    found.add(target)
+    return lookups.find(target, true, path, entries)
+  }
+
+  async function ensureInline() {
+    if (inline) return inline
+    if (loadingInline) return loadingInline
+    loadingInline = loadPart(import('./inlineSheet')).then(({ createInlineSheet }) => {
+      const created = createInlineSheet({
+        host,
+        body,
+        entry,
+        signal,
+        entries: () => currentEntries,
+        find: (target) => findSheet(target),
+        read: (other) => {
+          if (other.id !== id) lookups?.follow(other.id, again)
+          return readText(other.id, props.assetURL, signal)
+        },
+        save: (next) => props.editAsset!(id, async () => next),
+        onError: props.onError,
+        link,
+        getTab: () => openTabs.get(id) ?? '',
+        setTab: (tabName) => void openTabs.set(id, tabName),
+        onLeave: (tabs) => {
+          if (tabs) body.replaceChildren(...windowOf(id, tabs))
+          else again(currentEntries)
+        },
+      })
+      inline = created
+      return created
+    })
+    try {
+      return await loadingInline
+    } finally {
+      loadingInline = undefined
+    }
+  }
+
+  if (canInline) {
+    host.classList.add('opens')
+    body.addEventListener('mousedown', (event) => {
+      if (inline?.isActive()) return
+      const { target } = event
+      if (!(target instanceof Element) || !target.closest('td') || target.closest('button, a')) return
+      // Keep CodeMirror from moving the editor caret onto the widget on the first click.
+      event.stopPropagation()
+    })
+    body.addEventListener('click', (event) => {
+      if (inline?.isActive()) return
+      const { target } = event
+      if (!(target instanceof Element) || !target.closest('td') || target.closest('button, a')) return
+      if (getSelection()?.isCollapsed === false) return
+      event.preventDefault()
+      event.stopPropagation()
+      const [row, column] = target.closest('td')!.dataset.cell!.split(':').map(Number)
+      void ensureInline().then((ctrl) => ctrl.activate(row, column, false))
+    })
+    body.addEventListener('dblclick', (event) => {
+      if (inline?.isActive()) return
+      const { target } = event
+      if (!(target instanceof Element) || !target.closest('td') || target.closest('button, a')) return
+      event.preventDefault()
+      event.stopPropagation()
+      const [row, column] = target.closest('td')!.dataset.cell!.split(':').map(Number)
+      void ensureInline().then((ctrl) => ctrl.activate(row, column, true))
+    })
+  } else if (change) {
     host.classList.add('opens')
     body.addEventListener('click', (event) => {
       const { target } = event
@@ -100,22 +184,23 @@ export async function sheetWindow(
     })
   }
   let newest = 0
-  const found = new Set<string>()
   async function draw(entries = props.entries ?? []) {
+    currentEntries = entries
     const turn = ++newest
     const [{ drawFile }, text] = await Promise.all([
       loadPart(import('./sheetDrawing')),
       version ?? readText(id, props.assetURL, signal),
     ])
+    signal.throwIfAborted()
+    if (inline?.isActive()) {
+      inline.sync(text)
+      return
+    }
     const tabs = await drawFile(text, {
       ...inNote,
       path,
       entries,
-      find(target) {
-        if (!lookups || found.has(target)) return resolve(target, true, path, entries)
-        found.add(target)
-        return lookups.find(target, true, path, entries)
-      },
+      find: (target) => findSheet(target, entries),
       read(other) {
         lookups?.follow(other.id, again)
         return readText(other.id, props.assetURL, signal)
@@ -123,7 +208,7 @@ export async function sheetWindow(
       link,
     })
     signal.throwIfAborted()
-    if (turn === newest) body.replaceChildren(...windowOf(id, tabs))
+    if (turn === newest && !inline?.isActive()) body.replaceChildren(...windowOf(id, tabs))
   }
   const again = (entries: Entry[]) =>
     void draw(entries).catch((error: unknown) => signal.aborted || props.onError?.(errorMessage(error)))

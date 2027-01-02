@@ -21,7 +21,7 @@ Charts inside a sheet, pivot tables and lists to choose from in a cell don't exi
 
 ## In the note
 
-The note shows the sheet as it looks, with its tabs below. Scroll in it, and double-click a cell to work on it there.
+The note shows the sheet as it looks, with its tabs below. Click a cell to select and edit it right inside the note, scroll or move past the edge to add more cells, or choose **Expand** to open the sheet at full size.
 
 ![A note with a sheet between the text](../images/sheet-in-note.webp)
 

@@ -139,3 +139,62 @@ it('shows a sheet with nothing in it, and says when a file is none', async () =>
   const { host } = await open()
   expect(host.querySelector('.fr-error')).not.toBeNull()
 })
+
+it('edits cells directly inside the note, grows on navigation, recalculates formulas and saves', async () => {
+  files['Budget.sheet'] = sheet({
+    cells: { A1: 'Hotel', B1: 100, A2: 'Total', B2: '=B1*2' },
+  })
+  const entries = [entry('Budget.sheet')]
+  const editAsset = vi.fn(async (id: string, change: (text: string) => string | Promise<string>) => {
+    files[id] = await change(files[id])
+  })
+  const note = await openNote('Before\n\n![[Budget.sheet]]\n', {
+    entries,
+    assetURL: async (id: string) => id,
+    editAsset,
+  })
+  const host = note.view.dom
+  await vi.waitUntil(() => host.querySelector('.drawn-sheet'))
+  await settled()
+  const cell = (at: string) => host.querySelector<HTMLTableCellElement>(`td[data-cell="${at}"]`)!
+
+  // Clicking a cell activates inline editing with a blank buffer around the data.
+  cell('1:2').click()
+  await vi.waitUntil(() => host.querySelector('.fr-sheet.is-inline-active'))
+  expect(cell('1:2').classList.contains('is-selected')).toBe(true)
+  expect(host.querySelectorAll('.drawn-sheet tr').length).toBeGreaterThan(2)
+  expect(host.querySelector<HTMLInputElement>('.drawn-sheet-fx')!.value).toBe('100')
+
+  // Pressing Enter opens the inline cell editor; typing a new number and pressing Enter recalculates B2.
+  cell('1:2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  const input = host.querySelector<HTMLTextAreaElement>('textarea.drawn-sheet-input')!
+  expect(input.value).toBe('100')
+  input.value = '150'
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+
+  expect(cell('1:2').textContent).toBe('150')
+  expect(cell('2:2').textContent).toBe('300')
+  // Focus moved down to B2, whose raw formula shows in the quiet formula strip.
+  expect(cell('2:2').classList.contains('is-selected')).toBe(true)
+  expect(host.querySelector<HTMLInputElement>('.drawn-sheet-fx')!.value).toBe('=B1*2')
+  await vi.waitUntil(() => editAsset.mock.calls.length > 0)
+  expect(parseSheet(files['Budget.sheet']).tabs[0].cells?.B1).toBe(150)
+
+  // Moving past the current edge grows more rows automatically (semi-infinite).
+  const initialRows = host.querySelectorAll('.drawn-sheet tr').length
+  for (let i = 0; i < initialRows; i++) {
+    host
+      .querySelector<HTMLTableCellElement>('td.is-selected')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+  }
+  expect(host.querySelectorAll('.drawn-sheet tr').length).toBeGreaterThan(initialRows)
+
+  // Escape leaves inline mode and collapses back to the quiet at-rest table.
+  host
+    .querySelector<HTMLTableCellElement>('td.is-selected')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  await vi.waitUntil(() => !host.querySelector('.fr-sheet.is-inline-active'))
+  expect(host.querySelectorAll('.drawn-sheet tr')).toHaveLength(2)
+  expect(cell('2:2').textContent).toBe('300')
+})

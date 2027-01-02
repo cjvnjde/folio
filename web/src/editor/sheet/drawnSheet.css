@@ -71,3 +71,81 @@
 .fr-sheet.opens .drawn-sheet td {
   cursor: cell;
 }
+/* Direct inline editing inside a note. */
+.drawn-sheet.drawn-sheet td.is-selected {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  background-color: color-mix(in srgb, var(--focus) 8%, transparent);
+}
+.drawn-sheet.drawn-sheet td.is-editing {
+  padding: 0;
+  overflow: visible;
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 2;
+}
+.drawn-sheet-input {
+  display: block;
+  width: 100%;
+  min-width: 72px;
+  height: 100%;
+  padding: 2px 5px;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  font: inherit;
+  line-height: inherit;
+  color: var(--fg);
+  background: var(--bg);
+}
+.drawn-sheet-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+.drawn-sheet-footer .drawn-tabs {
+  padding-top: 0;
+}
+.drawn-sheet-formula {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 180px;
+  max-width: 380px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-s, 4px);
+  background: var(--panel);
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+}
+.drawn-sheet-formula:focus-within {
+  border-color: var(--focus);
+}
+.drawn-sheet-addr {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--focus);
+}
+.drawn-sheet-fx {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font:
+    12px/1.4 ui-monospace,
+    SFMono-Regular,
+    monospace;
+}

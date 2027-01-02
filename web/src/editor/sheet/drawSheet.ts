@@ -11,6 +11,9 @@ export interface TabOptions {
   /** At most so many rows and columns. */
   rows: number
   columns: number
+  /** At least so many rows and columns, e.g. blank cells to scroll or arrow into while editing. */
+  minRows?: number
+  minColumns?: number
   /** Makes everything smaller where the tab is wider than this. */
   fit?: number
   /** Draws the text of a cell with a link. */
@@ -22,6 +25,8 @@ export interface DrawnTab {
   table: HTMLTableElement
   /** How many rows have something in them. */
   rows: number
+  /** How many columns are drawn. */
+  columns: number
 }
 
 const symbols: Record<Icon, string> = {
@@ -75,7 +80,11 @@ function shownRange(model: Model, sheet: number, merged: Range[]): Range {
   return { top: 1, left: 1, bottom: bottom || 5, right: right || 5 }
 }
 
-function drawTab(model: Model, sheet: number, { rows, columns, fit = Infinity, link }: TabOptions) {
+export function drawTab(
+  model: Model,
+  sheet: number,
+  { rows, columns, minRows = 0, minColumns = 0, fit = Infinity, link }: TabOptions,
+) {
   const merged = model.getMergedCells(sheet).map(({ row, column, width, height }) => ({
     top: row,
     left: column,
@@ -83,13 +92,13 @@ function drawTab(model: Model, sheet: number, { rows, columns, fit = Infinity, l
     right: column + width - 1,
   }))
   const all = shownRange(model, sheet, merged)
+  const bottom = Math.max(all.bottom, Math.min(minRows, rows))
+  const right = Math.min(Math.max(all.right, minColumns), columns)
   const table = document.createElement('table')
   table.className = 'drawn-sheet'
   table.classList.toggle('has-grid', model.getShowGridLines(sheet))
 
-  const widths = Array.from({ length: Math.min(all.right, columns) }, (_, i) =>
-    Math.round(model.getColumnWidth(sheet, i + 1)),
-  )
+  const widths = Array.from({ length: right }, (_, i) => Math.round(model.getColumnWidth(sheet, i + 1)))
   const sizes = document.createElement('colgroup')
   const whole = widths.reduce((sum, width) => sum + width, 0)
   const scale = Math.min(1, fit / whole)
@@ -107,7 +116,7 @@ function drawTab(model: Model, sheet: number, { rows, columns, fit = Infinity, l
   const links = new Map(model.getLinks(sheet).map((link) => [`${link.row}:${link.column}`, link]))
   const isShown = (column: number) => widths[column - 1] > 0
   let drawn = 0
-  for (let row = 1; row <= all.bottom && drawn < rows; row++) {
+  for (let row = 1; row <= bottom && drawn < rows; row++) {
     const height = Math.round(model.getRowHeight(sheet, row))
     if (!height) continue
     drawn++
@@ -171,7 +180,7 @@ function drawTab(model: Model, sheet: number, { rows, columns, fit = Infinity, l
     for (let before = left; before < column; before++) if (isShown(before)) return false
     return true
   }
-  return { table, rows: all.bottom }
+  return { table, rows: all.bottom, columns: widths.length }
 }
 
 const isLeft = (align?: string) => !align || align === 'general' || align === 'left'
