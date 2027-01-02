@@ -32,7 +32,7 @@
   align-items: center;
   gap: 4px;
   height: var(--tool-size);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .crumbs .chat-crumb .ai-menu-trigger {
   padding: 0 10px 0 7px;
@@ -87,7 +87,7 @@
 .crumbs .chat-crumb .chat-name {
   height: var(--tool-size);
   max-width: 340px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   padding: 0 10px;
 }
 /* Where there is no room for both, the title gives way more than the model. */
@@ -115,13 +115,13 @@
 .topbar .chat-tools .segments {
   padding: 0;
   background: none;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .topbar .chat-tools .segments > button {
   width: var(--tool-size);
   min-height: var(--tool-size);
   padding: 0;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .topbar .chat-tools .segments > button:is([aria-pressed='true'], [aria-selected='true'])::before {
   background: var(--hover);

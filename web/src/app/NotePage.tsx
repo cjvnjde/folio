@@ -34,6 +34,7 @@ export function NotePage({
   assistant,
   voice,
   spelling,
+  reveal,
   ...events
 }: {
   doc: Document
@@ -49,6 +50,7 @@ export function NotePage({
   title: RefObject<HTMLInputElement | null>
   assistant: RefObject<AssistantHandle | null>
   voice: VoiceNotes
+  reveal?: (path: string) => void
 } & Pick<EditorProps, 'spelling' | 'onSave' | 'onSelection' | 'onLink' | 'onTag' | 'onScroll'>) {
   const { upload, attach } = useAttachments(doc, vault, session.assets)
   const { ai } = session
@@ -85,6 +87,7 @@ export function NotePage({
             onTitled={(title) => editor.current?.fillTitle(title)}
             addProperties={() => editor.current?.addProperties()}
             schedule={canSchedule && !task ? () => setScheduling(true) : undefined}
+            reveal={reveal}
             ai={
               prefs.ai.enabled && ai.configured
                 ? { suggest: !!ai.model, imageModel: ai.imageModel || undefined }

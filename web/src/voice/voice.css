@@ -641,7 +641,7 @@
   width: auto;
   height: var(--group-size);
   padding: 0 12px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) + 1px);
   color: var(--fg);
 }
 .voice-pill .voice-time {

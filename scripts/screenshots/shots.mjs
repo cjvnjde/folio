@@ -538,7 +538,7 @@ export const shots = {
       await page.wait(`document.querySelector('.file-title')?.textContent.endsWith('Alpine escape')`)
       await sleep(900)
       await page.click('.ai-answer a', 'Getting there')
-      await page.wait(`document.querySelectorAll('.chat-note').length === 2`)
+      await page.wait(`document.querySelectorAll('.note-tab').length === 2`)
       await sleep(900)
       await page.click('[role=tab]', 'Files')
       await sleep(400)

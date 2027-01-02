@@ -163,7 +163,17 @@ export const QuickList = memo(function QuickList({
           aria-keyshortcuts={onSort && 'Alt+ArrowUp Alt+ArrowDown'}
           tabIndex={id === tabStop ? 0 : -1}
           onFocus={() => setFocus(id)}
-          onClick={() => (entry.kind === 'folder' ? onFolder(entry.path) : onOpen(id))}
+          onClick={(event) => {
+            if (entry.kind === 'folder') onFolder(entry.path)
+            else if (event.altKey && actions.openTab) actions.openTab(entry)
+            else onOpen(id)
+          }}
+          onAuxClick={(event) => {
+            if (event.button === 1 && entry.kind !== 'folder' && actions.openTab) {
+              event.preventDefault()
+              actions.openTab(entry)
+            }
+          }}
           onKeyDown={(event) => {
             if (!press(event, id)) return
             event.preventDefault()

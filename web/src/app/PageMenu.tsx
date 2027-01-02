@@ -1,17 +1,18 @@
 import { Menu } from '@base-ui/react/menu'
 import {
   Check,
-  ChevronDown,
   ClipboardCopy,
   CodeXml,
   Download,
   FileDown,
+  Folder,
   FolderArchive,
   History,
   LayoutTemplate,
   Link2,
   ListTree,
   MessageSquare,
+  MoreHorizontal,
   Search,
   SpellCheck,
   Trash2,
@@ -31,7 +32,7 @@ import { MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import { useKeys } from '../ui/commands'
 import { notify } from '../ui/Toasts'
 
-import { availableName, basename } from '../vault/paths'
+import { availableName, basename, dirname } from '../vault/paths'
 import { useNoteSpelling } from '../sync/noteSpelling'
 import { saveNote } from '../vault/saveNote'
 import { isTemplate, relocate, templateFolder } from '../vault/templates'
@@ -85,6 +86,7 @@ export function PageMenu({
   touch,
   showHistory,
   open,
+  reveal,
 }: {
   file: Entry
   // Null for an attachment.
@@ -102,9 +104,11 @@ export function PageMenu({
   touch: boolean
   showHistory: () => void
   open: (id: string) => Promise<boolean>
+  reveal?: (path: string) => void
 }) {
   const { shown } = useKeys()
   const name = doc ? 'Note actions' : 'File actions'
+  const folder = dirname(file.path)
   const text = (doc: Document) => editor.current?.getText() ?? doc.text
   const side = (kind: RightPanel, Icon: LucideIcon) => (
     <Toggle
@@ -149,9 +153,22 @@ export function PageMenu({
   return (
     <MenuRoot>
       <Menu.Trigger className="icon" aria-label={name} title={name}>
-        <ChevronDown />
+        <MoreHorizontal />
       </Menu.Trigger>
-      <MenuPopup label={name} align="start">
+      <MenuPopup label={name} align="end">
+        {reveal && (
+          <>
+            <Menu.Item
+              className="menu-location"
+              title="Reveal in sidebar"
+              onClick={() => reveal(folder || file.path)}
+            >
+              <Folder />
+              <span>{folder || 'Vault root'}</span>
+            </Menu.Item>
+            <Menu.Separator />
+          </>
+        )}
         {doc ? (
           <>
             <Toggle Icon={ListTree} label="Contents" on={panels.outline} set={panels.showOutline} />

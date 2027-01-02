@@ -8,6 +8,8 @@
   --bg: #fff;
   --panel: #fafafa;
   --surface: #fff;
+  --bar-surface: #fff;
+  --tab-active: #fff;
   --focus: #2876dc;
   --raised: #fff;
   --fg: #242424;
@@ -129,6 +131,8 @@
   --panel: #101010;
   --raised: #242424;
   --surface: #303030;
+  --bar-surface: #171719;
+  --tab-active: #1e1e21;
   --fg: #ededed;
   --muted: #adadad;
   --line: #ffffff23;
@@ -885,31 +889,35 @@ dialog::backdrop {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  background: var(--surface);
+  background: var(--bar-surface);
   border: 1px solid var(--line);
+  border-radius: var(--corner-m);
   box-shadow: 0 1px 4px #00000008;
 }
 @media (hover: hover) {
   .topbar > button:hover {
-    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+    background: color-mix(in srgb, var(--bar-surface) 90%, var(--fg));
   }
 }
-.topbar
-  :is(.insert-tools, .page-tools, .chat-tools:not(:empty), .full-group, .chat-notes, .crumbs:not(:empty)) {
+.topbar :is(.insert-tools, .page-tools, .chat-tools:not(:empty), .full-group, .crumbs:not(:empty)) {
   display: flex;
   align-items: center;
   padding: 2px;
   gap: 2px;
-  background: var(--surface);
+  background: var(--bar-surface);
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) + 1px);
   box-shadow: 0 1px 4px #00000008;
 }
 .topbar :is(.insert-tools, .page-tools) {
   flex-shrink: 0;
 }
+.insert-tools,
 .page-tools {
   margin-left: auto;
+}
+.insert-tools ~ .page-tools {
+  margin-left: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
   .topbar :is(.insert-tools, .page-tools, .page-tools button) {
@@ -922,17 +930,18 @@ dialog::backdrop {
   width: var(--tool-size);
   height: var(--tool-size);
   padding: 0;
-  border-radius: 50%;
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .topbar > button {
   width: var(--group-size);
   height: var(--group-size);
+  border-radius: var(--corner-m);
 }
 .topbar .page-tools button:has(> span) {
   width: auto;
   padding: 0 10px;
   gap: 6px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -970,12 +979,12 @@ dialog::backdrop {
   white-space: nowrap;
   overflow: hidden;
   height: var(--tool-size);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   padding: 0 7px;
 }
 .crumbs > .file-title:first-child,
 .crumbs > span:first-child button {
-  padding-left: 12px;
+  padding-left: 10px;
 }
 .crumbs svg {
   width: 12px;
@@ -1048,101 +1057,347 @@ dialog::backdrop {
 .sideways.has-after {
   --after: 28px;
 }
-/* What was opened from the chat beside the page. */
-.topbar .chat-notes {
-  flex: 0 1 auto;
-  min-width: calc(3 * var(--group-size));
-  overflow: hidden;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .topbar .chat-notes {
-    animation: folio-fade var(--smooth) var(--ease);
-  }
-}
-.chat-notes > .sideways {
-  display: flex;
-  gap: 2px;
-  border-radius: var(--corner-full);
-}
-.chat-note {
+/* Universal borderless floating note tabs (C1). */
+.topbar .note-tabs {
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
-  max-width: 220px;
-  border-radius: var(--corner-full);
-  transition: background-color var(--quick);
-}
-.chat-note[aria-current] {
-  max-width: min(300px, 100%);
-  background: var(--tint);
-}
-.chat-note button {
+  gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
-  height: var(--tool-size);
-  padding: 0 12px;
-  border-radius: var(--corner-full);
+  user-select: none;
+  -webkit-user-select: none;
 }
-.chat-note .file-title {
-  display: block;
+.note-tabs-list {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 3px 1px;
+}
+.note-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 82px;
+  max-width: 210px;
+  height: var(--group-size);
+  border: 1px solid transparent;
+  border-radius: var(--corner-m);
+  color: var(--muted);
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    color var(--quick),
+    box-shadow var(--quick);
+}
+.note-tab::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: 9px;
+  bottom: 9px;
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+  transition: opacity var(--quick);
+}
+.note-tab:last-child::after,
+.note-tab[aria-current]::after,
+.note-tab:hover::after,
+.note-tab:has(+ .note-tab[aria-current])::after,
+.note-tab:has(+ .note-tab:hover)::after {
+  opacity: 0;
+}
+.note-tab[aria-current] {
+  max-width: min(260px, 100%);
+  background: var(--tab-active);
+  border-color: var(--line);
+  color: var(--fg);
+  box-shadow: 0 1px 4px #0000000a;
+}
+:root[data-theme='dark'] .note-tab[aria-current] {
+  border-color: color-mix(in srgb, var(--fg) 15%, transparent);
+  box-shadow:
+    0 2px 8px #00000055,
+    inset 0 1px 0 #ffffff0d;
+}
+.note-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 9px;
+  border-radius: inherit;
+  font-size: 13.5px;
+  font-weight: 450;
+  color: inherit;
+}
+.note-tab:has(> .note-tab-close) .note-tab-btn {
+  padding-right: 4px;
+}
+.note-tab[aria-current] .note-tab-btn {
+  font-weight: 540;
+}
+.note-tab-emoji {
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+}
+.note-tab-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  opacity: 0.78;
+}
+.note-tab[aria-current] .note-tab-glyph {
+  color: var(--fg);
+  opacity: 0.78;
+}
+.note-tab-glyph.is-image img {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.note-tab-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding-right: 4px;
 }
-.chat-note[aria-current] .file-title {
-  padding-right: 9px;
-  color: var(--accent);
-  font-weight: 500;
+.note-tab-folder {
+  flex: none;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 450;
+  color: var(--muted);
+  opacity: 0.8;
 }
-.chat-note .icon {
+.note-tab-close {
   display: grid;
   place-items: center;
   flex: none;
-  width: 28px;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
   padding: 0;
+  border-radius: var(--corner-s);
+  color: var(--muted);
 }
-.chat-note svg {
-  width: 13px;
-  height: 13px;
+.note-tab-close svg {
+  width: 12.5px;
+  height: 12.5px;
 }
-/* An entry lights up as one shape. Its cross has a place of its own, so no name moves or is covered. */
 @media (hover: hover) {
-  .chat-note .icon {
-    width: 24px;
-    height: 24px;
-  }
-  .chat-note .chat-note-close {
-    margin-right: 4px;
-  }
-  .chat-note:not([aria-current]):hover {
+  .note-tab:not([aria-current]):hover {
     background: var(--hover);
-  }
-  .chat-note:not([aria-current]):hover .file-title {
     color: var(--fg);
-    background: none;
   }
-  /* On the gray or the blue of the entry. */
-  .chat-note[aria-current] button:hover,
-  .chat-note .chat-note-close:hover {
-    background: color-mix(in srgb, var(--fg) 10%, transparent);
+  .note-tab .note-tab-btn:hover {
+    background: transparent;
   }
-  .chat-note:not([aria-current]) .chat-note-close {
+  .note-tab-close:hover {
+    background: color-mix(in srgb, var(--fg) 12%, transparent);
+    color: var(--fg);
+  }
+  .note-tab:not([aria-current]) .note-tab-close {
     opacity: 0;
     transition: opacity var(--quick);
   }
-  .chat-note:is(:hover, :focus-within) .chat-note-close {
+  .note-tab:is(:hover, :focus-within) .note-tab-close,
+  .note-tab[aria-current] .note-tab-close {
+    opacity: 0.82;
+  }
+  .note-tab-close:hover {
     opacity: 1;
   }
 }
-/* Without a mouse, only the open one has it. */
 @media (hover: none) {
-  .chat-note:not([aria-current]) .file-title {
-    padding-right: 12px;
+  .note-tab:not([aria-current]) .note-tab-btn {
+    padding-right: 10px;
   }
-  .chat-note:not([aria-current]) .chat-note-close {
+  .note-tab:not([aria-current]) .note-tab-close {
     display: none;
   }
+}
+/* Resting path tooltip for tabs. */
+.note-tab-tip-place {
+  z-index: 100;
+  pointer-events: none;
+}
+.note-tab-tip {
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--raised);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.note-tab-tip strong {
+  display: block;
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-tab-tip small {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Mobile floating title card, tab count badge, and bottom tab sheet. */
+.note-tabs.is-mobile {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 5px;
+}
+.note-tab-mobile {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--group-size);
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--tab-active);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 540;
+  box-shadow: 0 1px 4px #0000000a;
+}
+.note-tabs-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: var(--group-size);
+  height: var(--group-size);
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-m);
+  background: var(--bar-surface);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 4px #00000008;
+}
+.note-tabs-veil {
+  z-index: 50;
+}
+.note-tabs-sheet-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 52;
+  display: flex;
+  align-items: flex-end;
+  background: var(--dim);
+}
+.note-tabs-sheet {
+  width: 100%;
+  max-height: 75dvh;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  background: var(--raised);
+  border-top: 1px solid var(--line);
+  border-radius: var(--corner-l) var(--corner-l) 0 0;
+  box-shadow: var(--shadow);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  outline: none;
+}
+.note-tabs-sheet-grip {
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  border-radius: var(--corner-full);
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.note-tabs-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+}
+.note-tabs-sheet-list {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.note-tabs-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--corner-m);
+}
+.note-tabs-sheet-row[aria-current] {
+  background: var(--tint);
+}
+.note-tabs-sheet-pick {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: var(--corner-m);
+  text-align: left;
+}
+.note-tabs-sheet-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.note-tabs-sheet-title {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-tabs-sheet-row[aria-current] .note-tabs-sheet-title {
+  color: var(--accent);
+}
+.note-tabs-sheet-path {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-tabs-sheet-close {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin-right: 4px;
+  border-radius: var(--corner-m);
+  color: var(--muted);
 }
 .menu,
 .icon-picker {
@@ -1211,6 +1466,20 @@ dialog::backdrop {
   border-radius: var(--corner-m);
   text-align: start;
   cursor: pointer;
+}
+/* Compact folder location item inside PageMenu and tab context menus. */
+.menu .menu-location {
+  color: var(--muted);
+  font-size: 13px;
+}
+.menu .menu-location:is([data-highlighted], :hover) {
+  color: var(--fg);
+}
+.menu .menu-location > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* The highlight already shows where the focus is. */
 .menu:focus-visible,
@@ -1459,18 +1728,29 @@ input[role='switch']:checked::before {
   bottom: 100%;
   left: -5px;
   display: flex;
+  align-items: center;
+  max-width: calc(100% + 5px);
   gap: 2px;
 }
 .page-heading .add-icon {
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   font:
     13px/1.4 system-ui,
     sans-serif;
-  padding: 4px 5px;
+  padding: 4px 6px;
+  border-radius: var(--corner-s);
   color: var(--muted);
   opacity: 0;
+}
+.page-heading .page-path-trigger {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .folio-editor-heading:is(:hover, :focus-within) .add-icon,
 .add-icon[data-popup-open] {

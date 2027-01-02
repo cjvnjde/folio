@@ -47,14 +47,14 @@
   height: var(--button-l);
   width: var(--button-l);
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--bar-surface);
   color: var(--fg);
   border: 1px solid var(--ai-edge);
   box-shadow: var(--shadow);
 }
 @media (hover: hover) {
   .ai-bubble:hover {
-    background: color-mix(in srgb, var(--surface) 90%, var(--fg));
+    background: color-mix(in srgb, var(--bar-surface) 90%, var(--fg));
   }
 }
 /* It grows to the left, and the icon stays where it is. */

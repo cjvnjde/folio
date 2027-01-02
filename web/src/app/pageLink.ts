@@ -8,8 +8,8 @@ import { decodeFragment } from '../vault/links'
  * one, or is meant for the browser, such as one that opens a new tab. `words` are those
  * that a source label cites, and `from` says where the link is.
  */
-export function clickedPage(event: MouseEvent) {
-  if (event.defaultPrevented || event.button) return
+export function clickedPage(event: MouseEvent, middle = false) {
+  if (event.defaultPrevented || event.button !== (middle ? 1 : 0)) return
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   const link = (event.target as Element).closest('a')
   if (!link || link.target || link.hasAttribute('download') || link.origin !== location.origin) return

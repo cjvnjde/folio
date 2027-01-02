@@ -54,7 +54,7 @@ div.full-view:focus-visible,
   width: auto;
   padding: 0 7px;
   gap: 3px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .topbar .full-group > .edit-menu > svg:last-child {
   width: 13px;
@@ -167,7 +167,7 @@ div.full-view:focus-visible,
 /* Two fingers zoom there, and turn the pages. */
 @container bar (max-width: 480px) {
   .topbar .full-spare,
-  .topbar:has(.full-search) > :is(.icon, .crumbs, .chat-notes) {
+  .topbar:has(.full-search) > :is(.icon, .crumbs, .note-tabs) {
     display: none;
   }
 }

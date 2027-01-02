@@ -29,7 +29,7 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
     <TopBar
       item={doc}
       doc={doc}
-      vault={{ entries: [doc] } as unknown as Vault}
+      vault={{ entries: [doc], assetURL: async () => '', online: true } as unknown as Vault}
       editor={{ current: null }}
       panels={{ tree: true, outline: false, side, showSide } as unknown as Panels}
       screen={{ small: false, touch: false } as Screen}
@@ -42,8 +42,10 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
       editTitle={() => {}}
       showHistory={() => {}}
       open={async () => true}
-      openNote={() => {}}
-      leaveNote={() => {}}
+      openTab={() => {}}
+      closeTab={() => {}}
+      closeOtherTabs={() => {}}
+      closeRightTabs={() => {}}
       {...props}
     />,
   )
@@ -51,57 +53,64 @@ function bar(doc: Document, props: Partial<ComponentProps<typeof TopBar>> = {}, 
   return { host, buttons, names: buttons.map((button) => button.ariaLabel ?? button.textContent) }
 }
 
-const place = ['Work', 'Plan', 'Note actions']
+const single = ['Plan', 'Note actions']
 
-it('only says where the page is while the note needs nothing else', () => {
-  expect(bar(note()).names).toEqual(place)
+it('shows the active note tab and decoupled note actions on the right', () => {
+  expect(bar(note()).names).toEqual(single)
 })
 
-describe('with a chat beside the page', () => {
+describe('with multiple open tabs', () => {
   const other = { ...note(), id: 'budget', path: 'Work/Budget.md' }
-  const props = () => ({ notes: [note(), other], openNote: vi.fn(), leaveNote: vi.fn() })
-
-  it('has all notes that were opened from it in a row, to go back to them or take them out', async () => {
-    const { openNote, leaveNote, notes } = props()
-    const { names, buttons, host } = bar(note(), { notes, openNote, leaveNote })
-    expect(names).toEqual(['Plan', 'Note actions', 'Close Plan', 'Budget', 'Close Budget'])
-    expect(host.querySelector('[aria-current]')!.textContent).toBe('Plan')
-    await act(async () => buttons[3].click())
-    expect(openNote).toHaveBeenCalledWith('budget')
-    await act(async () => buttons[4].click())
-    expect(leaveNote).toHaveBeenCalledWith('budget')
+  const props = () => ({
+    tabs: [note(), other],
+    openTab: vi.fn(),
+    closeTab: vi.fn(),
   })
 
-  it('says where the page is as usual while only one is open', () => {
-    expect(bar(note(), { ...props(), notes: [note()] }).names).toEqual(place)
-    // The open page comes into the row a moment later.
-    expect(bar(note(), { ...props(), notes: [other, { ...other, id: 'x' }] }).names).toEqual(place)
+  it('shows all open tabs with close controls and note actions on the right', async () => {
+    const { openTab, closeTab, tabs } = props()
+    const { names, buttons, host } = bar(note(), { tabs, openTab, closeTab })
+    expect(names).toEqual(['Plan', 'Close Plan', 'Budget', 'Close Budget', 'Note actions'])
+    expect(host.querySelector('.note-tab[aria-current]')!.querySelector('.file-title')!.textContent).toBe(
+      'Plan',
+    )
+    await act(async () => buttons[2].click())
+    expect(openTab).toHaveBeenCalledWith('budget')
+    await act(async () => buttons[3].click())
+    expect(closeTab).toHaveBeenCalledWith('budget')
   })
 })
 
 it('has the tools for Markdown and the way back while Source is on', () => {
   const { names, buttons } = bar(note(), { source: true })
-  expect(names).toEqual([...place, 'Text type', 'Alignment', 'Insert block', 'Switch to Live Preview'])
-  expect(buttons.at(-1)!.ariaPressed).toBe('true')
+  expect(names).toEqual([
+    'Plan',
+    'Text type',
+    'Alignment',
+    'Insert block',
+    'Switch to Live Preview',
+    'Note actions',
+  ])
+  expect(buttons[4].ariaPressed).toBe('true')
 })
 
 it('counts the comments that are not resolved', async () => {
   const { names, buttons } = bar(note('open', 'resolved', 'detached'), { unsent: 1 })
-  expect(names).toEqual([...place, 'Comments (3)'])
-  await act(async () => buttons.at(-1)!.click())
+  expect(names).toEqual(['Plan', 'Comments (3)', 'Note actions'])
+  await act(async () => buttons[1].click())
   expect(showSide).toHaveBeenLastCalledWith('Comments')
 })
 
 it('keeps the button of an open panel, although the last comment is resolved', async () => {
   const { names, buttons } = bar(note('resolved'), {}, 'Comments')
-  expect(names).toEqual([...place, 'Comments'])
-  await act(async () => buttons.at(-1)!.click())
+  expect(names).toEqual(['Plan', 'Comments', 'Note actions'])
+  await act(async () => buttons[1].click())
   expect(showSide).toHaveBeenLastCalledWith(null)
 })
 
 it('leaves resolved comments to the page menu, and has none without the assistant', () => {
-  expect(bar(note('resolved')).names).toEqual(place)
-  expect(bar(note('open'), { comments: false, unsent: 1 }).names).toEqual(place)
+  expect(bar(note('resolved')).names).toEqual(single)
+  expect(bar(note('open'), { comments: false, unsent: 1 }).names).toEqual(single)
 })
 
 it('gives the focus back to the note when its button for the sidebar goes', () => {
@@ -142,12 +151,12 @@ it('names the file that covers the note, and has no tools of the note meanwhile'
   })
   const doc = note('open')
   const map = { id: 'map', path: 'assets/Weekend map.excalidraw', kind: 'asset' } as Entry
-  const vault = { entries: [doc, map] } as unknown as Vault
+  const vault = { entries: [doc, map], assetURL: async () => '', online: true } as unknown as Vault
   const { host, names, buttons } = bar(doc, { vault, source: true })
-  expect(names).toEqual(place)
+  expect(names).toEqual(['Plan'])
   expect(host.querySelector('.file-over')!.textContent).toBe('Weekend map')
   // The name of the note leads back to it.
-  await act(async () => buttons[1].click())
+  await act(async () => buttons[0].click())
   expect(page.element.classList.contains('is-leaving') || !page.element.isConnected).toBe(true)
   expect(host.querySelector('.file-over')).toBeNull()
   expect(host.querySelector('[aria-label="Comments (1)"]')).not.toBeNull()

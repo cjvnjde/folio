@@ -36,7 +36,7 @@ A narrow window on a computer has the same panels. Drag the top of the panel wit
 
 While you write to the chat, only its field is above the keyboard, so you still see the note. The conversation comes up when you send, or with **Open chat**.
 
-A link to a note in an answer opens that note, and [the chat stays with it](../ai/chat.md#work-on-several-notes-from-one-chat): its field is below the note, and the row above has all notes that you opened from the chat.
+A link to a note in an answer opens that note, and [the chat stays with it](../ai/chat.md#work-on-several-notes-from-one-chat): its field is below the note, and the tab count button at the top opens the list of your open tabs.
 
 ![A comment in a panel below the note](../images/phone-comments.webp) ![The chat in a panel below the note](../images/phone-chat.webp)
 

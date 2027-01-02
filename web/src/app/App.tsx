@@ -61,6 +61,7 @@ import { useScreen } from './useScreen'
 import { useSelection } from './useSelection'
 import { useShortcuts } from './useShortcuts'
 import { useSpelling } from './useSpelling'
+import { useTabs } from './useTabs'
 import { useVoiceNotes } from './useVoiceNotes'
 
 const report = (error: unknown) => notify(errorMessage(error))
@@ -126,6 +127,14 @@ export default function App({
     onChoose: (target) => setDialog({ type: 'link', target }),
   })
   const { doc, item, active, chat, open } = pages
+  const noteTabs = useTabs(vault.entries, !chat && item && !item.deleted ? item.id : undefined)
+  const openInNewTab = useCallback(
+    (id: string, options?: Parameters<typeof open>[1]) => {
+      noteTabs.openAsNewTab()
+      return open(id, options)
+    },
+    [noteTabs, open],
+  )
   const hiding = useHidden(vault.entries)
   const skills = useMemo(() => skillEntries(vault.entries).length, [vault.entries])
   const automations = useMemo(() => automationNotes.notes(vault.entries), [vault.entries])
@@ -153,6 +162,10 @@ export default function App({
     screen,
     assistant,
     refocus,
+    onOpenBesideTab(before) {
+      if (before) noteTabs.ensure(before)
+      noteTabs.openAsNewTab()
+    },
   })
   const { panels, shown, own, beside } = placement
   const { side, outline } = panels
@@ -382,6 +395,7 @@ export default function App({
             title={title}
             assistant={assistant}
             voice={voice}
+            reveal={reveal}
             onSave={save}
             onSelection={onSelection}
             onLink={pages.followOver}
@@ -427,6 +441,13 @@ export default function App({
       ref={workspace}
       className={'workspace' + (shown.settled ? ' is-settled' : '')}
       {...sheetDrag.workspace}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return
+        const link = clickedPage(event, true)
+        if (!link || link.chat) return
+        event.preventDefault()
+        void openInNewTab(link.page, { anchor: link.anchor, focus: false })
+      }}
       onClick={(event) => {
         const link = clickedPage(event)
         if (!link) return
@@ -459,6 +480,13 @@ export default function App({
             // Sidebar clicks leave the note unfocused; Finder focuses it on desktop.
             onOpen={(id, anchor, focus, words) =>
               void open(id, {
+                anchor,
+                place: words ? { words, searched: true } : undefined,
+                focus: !!focus && !touch,
+              })
+            }
+            onOpenTab={(id, anchor, focus, words) =>
+              void openInNewTab(id, {
                 anchor,
                 place: words ? { words, searched: true } : undefined,
                 focus: !!focus && !touch,
@@ -545,9 +573,21 @@ export default function App({
                 ? { subject: placement.subject, crumb: chats.setCrumb, tools: chats.setTools }
                 : undefined
             }
-            notes={placement.notes}
-            openNote={(id) => void open(id, { focus: false })}
-            leaveNote={(id) => void placement.leaveNote(id)}
+            tabs={noteTabs.tabs}
+            openTab={(id) => void open(id, { focus: false })}
+            closeTab={(id) => {
+              const next = noteTabs.close(id)
+              if (beside) placement.forgetChatNote(id)
+              if (next) void open(next, { focus: false })
+            }}
+            closeOtherTabs={(id) => {
+              noteTabs.closeOthers(id)
+              if (id !== item?.id) void open(id, { focus: false })
+            }}
+            closeRightTabs={(id) => {
+              const fallback = noteTabs.closeRight(id)
+              if (fallback) void open(fallback, { focus: false })
+            }}
           >
             <VoicePill voice={voice} open={open} />
             <div className="work-bar" ref={setWorkHost} />

@@ -109,7 +109,7 @@
   width: var(--button-s);
   height: var(--button-s);
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--corner-s);
   color: var(--muted);
 }
 .ai-tools > button,

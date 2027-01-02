@@ -11,6 +11,13 @@ Your **vault** is the folder with all your notes. The sidebar shows it as a tree
 
 For more of them, press <kbd>Ctrl/⌘</kbd> <kbd>K</kbd>. Before you type, the search lists all your notes, the most recent first. <kbd>Enter</kbd> opens the first one, so these keys take you back and forth between two notes.
 
+## Open several notes in tabs
+
+Open any note or file in a new tab by middle-clicking it, <kbd>Alt</kbd>-clicking it, or right-clicking it in the sidebar and choosing **Open in new tab**. Links from a chat in the right panel open in tabs too.
+
+- **Close a tab:** click its cross, middle-click it, or right-click it for **Close tab**, **Close other tabs** and **Close tabs to the right**.
+- **See its folder:** rest the mouse on a tab, hover over the note's title, or open the **…** menu at the top right. Clicking the folder reveals it in the sidebar.
+
 ## Pin what you work on
 
 Right-click a file or folder and choose **Pin**. It then stays in the list **Pinned**, above your recent notes, until you unpin it. The list is there only while something is pinned, and it is the same on all your devices.
@@ -72,11 +79,11 @@ To search only the open note, press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The arrow 
 
 ## Find your way in a long note
 
-Open the menu next to the name of the note, at the top, and choose **Contents**. It lists the headings as a tree with guide lines, marks where you are and lets you collapse or expand heading groups like folders.
+Open the **…** menu at the top right and choose **Contents**. It lists the headings as a tree with guide lines, marks where you are and lets you collapse or expand heading groups like folders.
 
 ## Trash
 
-Move a note or file to the trash from its menu in the sidebar or the menu next to its name at the top. Deleted files are in the trash can at the bottom of the sidebar, **Trash**, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
+Move a note or file to the trash from its menu in the sidebar or the **…** menu at the top right. Deleted files are in the trash can at the bottom of the sidebar, **Trash**, for **30 days**. Until then you can restore them. What you deleted last is at the top, with the day. In a long list, type a few words of the name or folder to find something. **Clear trash** deletes all of them at once, for good, together with their versions and chats.
 
 A folder can hold files that Folio doesn't show, such as hidden ones that another program made. Folio never deletes those. When you move such a folder to the trash or rename it, it stays on the disk with these files, and Folio no longer lists it.
 

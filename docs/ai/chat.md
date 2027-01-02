@@ -29,7 +29,7 @@ From a chat on its own page or in the right panel, click a link to a note in an 
 
 - **“This note” is the open one.** The field shows its name, for example **Work with Packing list**. So you can click a note that the assistant just changed, and say “Make it shorter”.
 - **[Files](files.md) open there too**, such as a PDF, a sheet or a canvas: “Make this box green”.
-- **Go back to a note** in the row above it, which has all that you opened from this chat. The cross takes one out.
+- **Go back to a note** in the tabs above; click the cross or middle-click to close one.
 - **Point to words in several notes:** select them in one note and choose **Chat**, then open the next note and do the same. One message can have all of them.
 - **Close chat** ends it. The open note stays, with the chat of its own.
 

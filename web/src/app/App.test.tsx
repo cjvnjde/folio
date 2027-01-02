@@ -3,6 +3,7 @@ import { act } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { Session } from '../session/session'
 import { render } from '../ui/testing'
+import '../ui/testingDom'
 import { notify } from '../ui/Toasts'
 import App from './App'
 

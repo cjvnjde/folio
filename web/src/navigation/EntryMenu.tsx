@@ -1,5 +1,6 @@
 import { ContextMenu } from '@base-ui/react/context-menu'
 import {
+  ArrowUpRight,
   ClipboardCopy,
   Copy,
   Download,
@@ -111,6 +112,14 @@ export function EntryMenu({
               <FolderDot size={16} /> Make a project
             </ContextMenu.Item>
           )}
+          <ContextMenu.Separator />
+        </>
+      )}
+      {entry.kind !== 'folder' && actions.openTab && (
+        <>
+          <ContextMenu.Item onClick={() => actions.openTab!(entry)}>
+            <ArrowUpRight size={16} /> Open in new tab
+          </ContextMenu.Item>
           <ContextMenu.Separator />
         </>
       )}

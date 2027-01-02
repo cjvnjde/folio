@@ -639,7 +639,7 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   top: 12px;
   max-width: calc(100% - 8px);
   padding: 4px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) + 1px);
   gap: 1px;
   white-space: nowrap;
   font-size: 13px;
@@ -649,7 +649,7 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   height: var(--button-m);
   padding: 0 8px;
   gap: 5px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .ai-divider {
   margin: 0 3px;
@@ -740,12 +740,12 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   height: var(--button-touch);
   padding: 0;
   color: inherit;
-  border-radius: 50%;
+  border-radius: var(--corner-m);
 }
 .typing-tools .typing-text {
   width: auto;
-  padding: 0 14px;
-  border-radius: var(--corner-full);
+  padding: 0 12px;
+  border-radius: var(--corner-m);
 }
 .typing-tools button[aria-pressed='true'] {
   color: var(--accent);

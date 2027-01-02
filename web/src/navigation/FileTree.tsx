@@ -245,17 +245,24 @@ export const FileTree = memo(function FileTree({
     else onOpen(entry.id)
   }
   // Cmd/Ctrl-click toggles an entry, Shift-click selects a range, Alt-click focuses
-  // a folder, and a plain click opens the entry as before and clears the selection.
+  // a folder (or opens a file in a new tab), and a plain click opens the entry as before.
   function click(event: MouseEvent, entry: Entry) {
     if (event.metaKey || event.ctrlKey) return picks.toggle(entry.id)
     if (event.shiftKey) return picks.pickTo(rowIndex(entry.id))
-    if (event.altKey && entry.kind === 'folder') {
+    if (event.altKey) {
       picks.clear()
-      onFocusFolder(entry.id)
+      if (entry.kind === 'folder') onFocusFolder(entry.id)
+      else if (actions.openTab) actions.openTab(entry)
+      else activate(entry)
       return
     }
     picks.start(entry.id)
     activate(entry)
+  }
+  function auxClick(event: MouseEvent, entry: Entry) {
+    if (event.button !== 1 || entry.kind === 'folder' || !actions.openTab) return
+    event.preventDefault()
+    actions.openTab(entry)
   }
   function typedTitle({ key, timeStamp }: KeyboardEvent, index: number) {
     const state = typeAhead.current
@@ -327,6 +334,7 @@ export const FileTree = memo(function FileTree({
       event.stopPropagation()
     },
     click,
+    auxClick,
     newNote: ({ path }) => void actions.create('note', path),
     openNote: onOpen,
     drag: (id, event) => pressRow.current?.(id, event),

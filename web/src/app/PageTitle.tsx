@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
-import { Clock, ListPlus } from 'lucide-react'
+import { Clock, Folder, ListPlus } from 'lucide-react'
 import { IconPicker } from '../icons/IconPicker'
 import type { SkinTone } from '../icons/emojiState'
 import { iconPicture, placeIcon } from '../icons/pageIcons'
@@ -28,6 +28,7 @@ export default function PageTitle({
   onTitled,
   addProperties,
   schedule,
+  reveal,
   onError,
   ai,
   skinTone,
@@ -43,6 +44,7 @@ export default function PageTitle({
   addProperties: () => void
   // Gives an automation its first schedule.
   schedule?: () => void
+  reveal?: (path: string) => void
   onError: (message: string) => void
   // What AI can do for an icon: suggest emoji with the chat model and paint one with the image model.
   ai?: { suggest: boolean; imageModel?: string }
@@ -162,6 +164,17 @@ export default function PageTitle({
   return (
     <div className="page-heading" ref={heading}>
       <div className="page-heading-actions">
+        {folder && reveal && (
+          <button
+            type="button"
+            className="add-icon page-path-trigger"
+            title="Reveal in sidebar"
+            aria-label={`Reveal ${folder} in sidebar`}
+            onClick={() => reveal(folder)}
+          >
+            <Folder size={14} /> {folder.split('/').join(' / ')}
+          </button>
+        )}
         {!icon && !image && picker}
         <button type="button" className="add-icon add-properties" onClick={addProperties}>
           <ListPlus size={15} /> Add properties

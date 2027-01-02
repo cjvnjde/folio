@@ -11,6 +11,7 @@ export interface RowEvents {
   focus: (id: string) => void
   press: (event: KeyboardEvent<HTMLDivElement>, id: string) => void
   click: (event: MouseEvent, entry: Entry) => void
+  auxClick?: (event: MouseEvent, entry: Entry) => void
   newNote: (folder: Entry) => void
   openNote: (id: string) => void
   drag: (id: string, event: PointerEvent<HTMLElement>) => void
@@ -89,6 +90,7 @@ export const TreeRow = memo(function TreeRow({
       onFocus={() => events.focus(entry.id)}
       onKeyDown={(event) => events.press(event, entry.id)}
       onClick={(event) => events.click(event, entry)}
+      onAuxClick={(event) => events.auxClick?.(event, entry)}
       onPointerDown={(event) => {
         // Keep ordinary touch swipes available for scrolling the tree.
         if (event.pointerType === 'touch' && !(event.target as Element).closest('.fn-glyph')) return

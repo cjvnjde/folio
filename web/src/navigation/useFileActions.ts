@@ -18,6 +18,8 @@ import type { NavigationProps } from './types'
 /** What can be done with files from the tree, its menu and the buttons above it. */
 export interface FileActions {
   open: (note: Entry) => void
+  /** Opens a note or file in a new tab. */
+  openTab?: (entry: Entry) => void
   create: (kind: 'note' | 'folder', parent?: string, name?: string) => Promise<void>
   /** Temporarily shows this folder as the root of the file tree. */
   focus: (folder: Entry) => void
@@ -50,6 +52,7 @@ export function useFileActions({
   onFocusFolder,
   onNewChat,
   onOpen,
+  onOpenTab,
   onCreated,
   onShowTree,
   onError,
@@ -62,9 +65,9 @@ export function useFileActions({
   move: FileActions['move']
   onFocusFolder: (folderId: string) => void
   onNewChat?: (folderId: string) => void
-} & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
+} & Pick<NavigationProps, 'onOpen' | 'onOpenTab' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
   const pendingNames = useRef(new Set<string>())
-  const actions = useStableCallbacks<Omit<FileActions, 'newChat'>>({
+  const actions = useStableCallbacks<Omit<FileActions, 'newChat' | 'openTab'>>({
     open: (note) => onOpen(note.id),
     focus(folder) {
       onShowTree()
@@ -147,9 +150,15 @@ export function useFileActions({
     },
   })
   const hasChats = !!onNewChat
+  const hasTabs = !!onOpenTab
   const startChat = useStableCallback((folder: Entry) => onNewChat?.(folder.id))
+  const openTab = useStableCallback((entry: Entry) => onOpenTab?.(entry.id))
   return useMemo(
-    () => (hasChats ? { ...actions, newChat: startChat } : actions),
-    [actions, hasChats, startChat],
+    () => ({
+      ...actions,
+      ...(hasChats ? { newChat: startChat } : undefined),
+      ...(hasTabs ? { openTab } : undefined),
+    }),
+    [actions, hasChats, startChat, hasTabs, openTab],
   )
 }

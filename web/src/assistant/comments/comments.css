@@ -18,9 +18,9 @@
   font-size: 14px;
 }
 .ai-add-comment {
-  border-radius: var(--corner-full);
+  border-radius: var(--corner-m);
   border: 1px solid var(--line);
-  padding: 6px 13px;
+  padding: 6px 12px;
   gap: 5px;
 }
 .comments-panel .ai-threads > .ai-add-comment {
@@ -264,14 +264,14 @@
 }
 .ai-compact {
   border: 1px solid var(--ai-edge);
-  border-radius: var(--corner-xl);
+  border-radius: var(--corner-l);
   background: var(--ai-surface);
   color: var(--fg);
 }
 .ai-margin .ai-card.is-draft:has(.ai-comment-field) {
   padding: 0;
   border: none;
-  border-radius: var(--corner-xl);
+  border-radius: var(--corner-l);
 }
 .ai-compact > .ai-attached {
   padding: 7px 7px 0;

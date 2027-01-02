@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { ChevronRight, CodeXml, MessageSquare, PanelLeft } from 'lucide-react'
-import { ChatNotes } from './ChatNotes'
 import type { Document, Entry } from '../api'
 import { InsertTools } from '../editor/insert/InsertTools'
 import { leaveOpenFile, setFullBar, useOpenFile } from '../editor/parts/fullView'
@@ -8,15 +7,15 @@ import type { EditorRef } from '../editor/types'
 import type { Vault } from '../sync/types'
 import { useKeys } from '../ui/commands'
 import { headerLabel, label } from '../vault/titles'
+import { NoteTabs } from './NoteTabs'
 import { PageMenu } from './PageMenu'
 import type { Panels } from './usePanels'
 import type { Screen } from './useScreen'
 
 /**
- * The bar above the page: where it is in the vault, and what the note needs right now. All
- * other things to do with a page are in its menu. A file that covers the note has its name
- * after that of the note, and its own tools in place of those of the note. With a chat beside
- * the page, all that was opened from it is there in a row, once that is more than one.
+ * The floating bar above the page: universal floating tabs on the left, and page actions
+ * (Source, Comments, and Note actions menu) on the right. A file covering the note or a
+ * fullscreen chat temporarily shows its back-path and its own tools.
  */
 export function TopBar({
   item,
@@ -35,9 +34,11 @@ export function TopBar({
   showHistory,
   open,
   chat,
-  notes = [],
-  openNote,
-  leaveNote,
+  tabs = [],
+  openTab,
+  closeTab,
+  closeOtherTabs,
+  closeRightTabs,
   children,
 }: {
   // The file of the page, and its note when it is open.
@@ -67,22 +68,19 @@ export function TopBar({
     crumb: (place: HTMLElement | null) => void
     tools: (place: HTMLElement | null) => void
   }
-  // What was opened from the chat beside the page.
-  notes?: Entry[]
-  openNote: (id: string) => void
-  // Takes one out of the row.
-  leaveNote: (id: string) => void
+  // Open note/file tabs.
+  tabs?: Entry[]
+  openTab?: (id: string) => void
+  closeTab?: (id: string) => void
+  closeOtherTabs?: (id: string) => void
+  closeRightTabs?: (id: string) => void
   // What goes on elsewhere, before the tools.
   children?: ReactNode
 }) {
   const { titled } = useKeys()
   const file = item?.deleted ? undefined : item
   const subject = chat?.subject && !chat.subject.deleted ? chat.subject : undefined
-  const folders = file
-    ? file.path.split('/').slice(0, -1)
-    : subject
-      ? subject.path.split('/').slice(0, -1)
-      : []
+  const chatFolders = subject ? subject.path.split('/').slice(0, -1) : []
   const covering = useOpenFile()?.id
   const over = covering && doc ? vault.entries.find(({ id }) => id === covering) : undefined
   const threads = (comments && doc?.threads) || []
@@ -91,16 +89,7 @@ export function TopBar({
   const showsComments = comments && panels.side === 'Comments'
   const commentsHere = !over && (waiting > 0 || showsComments)
   const ofNote = !!doc && !over
-  const title = file && (
-    <button
-      className="file-title"
-      title={over ? 'Back to the note' : doc ? 'Edit title' : 'Reveal in tree'}
-      onClick={() => (over ? leaveOpenFile() : doc ? editTitle() : reveal(file.path))}
-    >
-      {headerLabel(file)}
-    </button>
-  )
-  const menu = file && (
+  const menu = file && !over && !chat && (
     <PageMenu
       file={file}
       doc={doc}
@@ -115,9 +104,12 @@ export function TopBar({
       touch={screen.touch}
       showHistory={showHistory}
       open={open}
+      reveal={reveal}
     />
   )
-  const inRow = !over && notes.length > 1 && notes.some(({ id }) => id === file?.id)
+  const shownTabs = file ? (tabs.some(({ id }) => id === file.id) ? tabs : [file]) : []
+  const showTools = !over && !chat && !!file
+
   return (
     <header className="topbar">
       {/* The tree of a small screen covers it, so nothing there has to move. */}
@@ -136,61 +128,58 @@ export function TopBar({
           <PanelLeft />
         </button>
       )}
-      {inRow ? (
-        <ChatNotes notes={notes} active={file!.id} open={openNote} leave={leaveNote}>
-          {title}
-          {menu}
-        </ChatNotes>
-      ) : (
-        <div className={chat || over ? 'crumbs has-more' : 'crumbs'}>
-          {folders.map((name, i) => (
+      {chat ? (
+        <div className="crumbs has-more">
+          {chatFolders.map((name, i) => (
             <span key={i} className="folder-crumb">
-              <button onClick={() => reveal(folders.slice(0, i + 1).join('/'))}>{name}</button>
+              <button onClick={() => reveal(chatFolders.slice(0, i + 1).join('/'))}>{name}</button>
               <ChevronRight size={13} />
             </span>
           ))}
-          {chat ? (
-            <>
-              {subject?.kind === 'note' && (
-                <span>
-                  <button
-                    className="file-title"
-                    title="Back to the note"
-                    onClick={() => void open(subject.id)}
-                  >
-                    {headerLabel(subject)}
-                  </button>
-                  <ChevronRight size={13} />
-                </span>
-              )}
-              <div className="chat-crumb" ref={chat.crumb} />
-            </>
-          ) : over ? (
-            <>
-              <span>
-                {title}
-                {menu}
-                <ChevronRight size={13} />
-              </span>
-              <div className="file-over" title={label(over)}>
-                {headerLabel(over)}
-              </div>
-            </>
-          ) : (
-            <>
-              {title}
-              {menu}
-            </>
+          {subject?.kind === 'note' && (
+            <span>
+              <button className="file-title" title="Back to the note" onClick={() => void open(subject.id)}>
+                {headerLabel(subject)}
+              </button>
+              <ChevronRight size={13} />
+            </span>
           )}
+          <div className="chat-crumb" ref={chat.crumb} />
         </div>
-      )}
+      ) : over && file ? (
+        <div className="crumbs has-more">
+          <span>
+            <button className="file-title" title="Back to the note" onClick={leaveOpenFile}>
+              {headerLabel(file)}
+            </button>
+            <ChevronRight size={13} />
+          </span>
+          <div className="file-over" title={label(over)}>
+            {headerLabel(over)}
+          </div>
+        </div>
+      ) : file ? (
+        <NoteTabs
+          tabs={shownTabs}
+          active={file.id}
+          entries={vault.entries}
+          vault={vault}
+          small={screen.small}
+          onSelect={(id) => openTab?.(id)}
+          onClose={(id) => closeTab?.(id)}
+          onCloseOthers={(id) => closeOtherTabs?.(id)}
+          onCloseRight={(id) => closeRightTabs?.(id)}
+          onReveal={reveal}
+          onEditTitle={doc ? editTitle : () => reveal(file.path)}
+        />
+      ) : null}
       {children}
       {chat && <div className="chat-tools" ref={chat.tools} />}
       {/* "/" is an ordinary character in the Markdown. */}
       {ofNote && source && <InsertTools editor={editor} />}
-      {ofNote && (source || commentsHere) && (
+      {showTools && (
         <div className="page-tools" role="group" aria-label="Note tools">
-          {source && (
+          {ofNote && source && (
             <button
               className="icon"
               aria-pressed
@@ -201,7 +190,7 @@ export function TopBar({
               <CodeXml />
             </button>
           )}
-          {commentsHere && (
+          {ofNote && commentsHere && (
             <button
               className="icon"
               aria-pressed={showsComments}
@@ -213,6 +202,7 @@ export function TopBar({
               {waiting > 0 && <span>{waiting}</span>}
             </button>
           )}
+          {menu}
         </div>
       )}
       <div className="full-bar" ref={setFullBar} />

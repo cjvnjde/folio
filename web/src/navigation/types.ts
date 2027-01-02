@@ -31,6 +31,8 @@ export interface NavigationProps {
   pins: Pins
   /** `words` are to be marked where it opens. */
   onOpen: (id: string, anchor?: string | number, focus?: boolean, words?: string) => void
+  /** Opens a note or file in a new workspace tab. */
+  onOpenTab?: (id: string, anchor?: string | number, focus?: boolean, words?: string) => void
   onCreated: (entry: Entry) => void
   onDropNote: (entry: Entry, x: number, y: number) => void
   onShowTree: () => void

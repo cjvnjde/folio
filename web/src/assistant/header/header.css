@@ -147,7 +147,7 @@
   width: auto;
   height: 28px;
   padding: 0 8px;
-  border-radius: var(--corner-full);
+  border-radius: var(--corner-m);
   gap: 0;
   color: var(--muted);
   font-size: 12.5px;
@@ -285,11 +285,11 @@
   min-width: 0;
   height: var(--group-size);
   margin-left: auto;
-  padding: 0 13px;
+  padding: 0 12px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
-  background: var(--surface);
+  border-radius: calc(var(--corner-m) + 1px);
+  background: var(--bar-surface);
   box-shadow: 0 1px 4px #00000008;
   color: var(--muted);
   font-size: 13px;
@@ -316,6 +316,7 @@
   }
 }
 /* The label is at the right already, and the tools follow it. */
+.work-bar:not(:empty) ~ .insert-tools,
 .work-bar:not(:empty) ~ .page-tools,
 .work-bar:not(:empty) ~ .chat-tools,
 .work-bar:not(:empty) ~ .full-bar .full-tools {

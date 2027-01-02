@@ -30,6 +30,7 @@ export function useChatPlacement({
   screen,
   assistant,
   refocus,
+  onOpenBesideTab,
 }: {
   pages: Pick<PageNavigation, 'doc' | 'item' | 'chat' | 'open' | 'openOver'>
   chats: Pick<OwnChats, 'own' | 'beside' | 'closing' | 'keepBeside' | 'open'>
@@ -40,6 +41,8 @@ export function useChatPlacement({
   assistant: RefObject<AssistantHandle | null>
   /** Gives the focus back to the note. */
   refocus: () => void
+  /** Ensures a chat-opened note opens in a new workspace tab alongside the current one. */
+  onOpenBesideTab?: (before?: string) => void
 }) {
   const { small } = screen
   const chatNotes = useChatNotes(
@@ -110,7 +113,9 @@ export function useChatPlacement({
     const before = item?.id
     // A small screen has no place beside a file.
     const alone = small && entries.find((entry) => entry.id === id)?.kind === 'asset'
+    if (beside && id !== before) onOpenBesideTab?.(before)
     if (!stays || alone) return open(id, beside ? { ...place, focus: false } : place)
+    onOpenBesideTab?.(before)
     if (!(await open(id, { ...place, focus: false }))) return false
     if (before) joinNotes(chat.id, before)
     keepBeside({ id: chat.id, documentId: chat.documentId, folder: chat.folder })
@@ -221,6 +226,7 @@ export function useChatPlacement({
     openBeside,
     follow,
     leaveNote,
+    forgetChatNote: (id: string) => chatNotes.leave(id),
     letGo,
     onOpened,
     closeTop,
