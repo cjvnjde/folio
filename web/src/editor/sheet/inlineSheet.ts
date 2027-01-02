@@ -3,17 +3,19 @@ import { errorMessage } from '../../lib/errors'
 import { loadPart } from '../../lib/lazyPart'
 import { forInputMethod } from '../../ui/inputMethod'
 import { Book } from './book'
-import { drawTab, drawTabs, type DrawnTab } from './drawSheet'
+import { drawTab, type DrawnTab } from './drawSheet'
 import { startEngine } from './engine'
 import { linkedFile, sheetsBeside, tabInFormula, type Resolve } from './places'
 import { cellName } from './range'
 import type { DrawLink } from './sheet'
 
-// Direct inline editing for a sheet inside a note: click any cell to select and edit like a
-// regular table, scroll or arrow past the edge for semi-infinite growth, and expand for full view.
+// Live embedded sheet inside a note: always shows a scrollable grid of cells (including empty
+// cells) inside a fixed, manually resizable frame. Clicking selects a cell without shifting the
+// layout; typing, Enter or double-clicking edits directly in place.
 
+const initial = { rows: 20, columns: 10 }
 const limits = { rows: 200, columns: 60 }
-const buffer = { rows: 4, columns: 3 }
+const buffer = { rows: 6, columns: 4 }
 const scrollEdge = 48
 
 export interface InlineOptions {
@@ -30,41 +32,32 @@ export interface InlineOptions {
   /** The tab that is currently shown in the note. */
   getTab: () => string
   setTab: (name: string) => void
-  /** Redraws the quiet at-rest table when the user leaves the sheet. */
-  onLeave: (tabs?: DrawnTab[]) => void
 }
 
 export interface InlineController {
-  /** Selects a cell and enters inline-editing mode. */
-  activate: (row: number, column: number, edit?: boolean) => Promise<void>
+  /** Loads the sheet text into the live grid and draws it. */
+  load: (text: string) => Promise<void>
   /** Applies an external version of the file if it differs from what we already have. */
-  sync: (text: string) => void
-  /** Currently selected place (e.g. `Costs!B2`), if active. */
+  sync: (text: string) => Promise<void>
+  /** Currently selected place (e.g. `Costs!B2`), if a cell is selected. */
   place: () => string | undefined
   /** Commits any open cell edit and waits for pending saves. */
   flush: () => Promise<void>
-  /** Whether the inline editor currently owns the sheet DOM. */
-  isActive: () => boolean
   /** Releases the underlying workbook. */
   dispose: () => void
 }
 
 export function createInlineSheet(options: InlineOptions): InlineController {
-  const { host, body, entry, signal, entries, find, read, save, onError, link, getTab, setTab, onLeave } =
-    options
+  const { host, body, entry, signal, entries, find, read, save, onError, link, getTab, setTab } = options
 
   let book: Book | undefined
-  let loading: Promise<Book> | undefined
-  let active = false
   let selected: { row: number; column: number } | undefined
   let editing: { row: number; column: number; value: string; swallow?: string } | undefined
-  let minRows = 0
-  let minColumns = 0
+  let minRows = initial.rows
+  let minColumns = initial.columns
   let lastSaved = ''
   let saveChain = Promise.resolve()
   let scroller: HTMLDivElement | undefined
-  let formulaAddr: HTMLSpanElement | undefined
-  let formulaInput: HTMLInputElement | undefined
 
   const report = (error: unknown) => onError?.(errorMessage(error))
 
@@ -91,38 +84,13 @@ export function createInlineSheet(options: InlineOptions): InlineController {
       })
   }
 
-  async function ensureBook(): Promise<Book> {
-    if (book) return book
-    if (loading) return loading
-    loading = (async () => {
-      await startEngine()
-      const text = await read(entry as Entry)
-      signal.throwIfAborted()
-      lastSaved = text
-      const opened = new Book(text, {
-        changed() {
-          queueSave()
-        },
-        refresh() {
-          if (active) render()
-        },
-        isEditing: () => editing !== undefined,
-      })
-      const names = opened.files()
-      if (names.size) {
-        const { importsOf } = await loadPart(import('./otherSheets'))
-        const all = entries()
-        const files = await importsOf(names, sheetsBeside(entry.path, all, find), all, read, [entry.id])
-        if (!signal.aborted) opened.setImported(files)
-      }
-      book = opened
-      return opened
-    })()
-    try {
-      return await loading
-    } finally {
-      loading = undefined
-    }
+  async function refreshImports(opened: Book) {
+    const names = opened.files()
+    if (!names.size) return
+    const { importsOf } = await loadPart(import('./otherSheets'))
+    const all = entries()
+    const files = await importsOf(names, sheetsBeside(entry.path, all, find), all, read, [entry.id])
+    if (!signal.aborted) opened.setImported(files)
   }
 
   function drawLink(target: string, words: string) {
@@ -138,16 +106,7 @@ export function createInlineSheet(options: InlineOptions): InlineController {
 
   function focusCell() {
     if (!selected) return
-    const td = cellEl(selected.row, selected.column)
-    if (td) td.focus({ preventScroll: true })
-  }
-
-  function updateFormulaBar() {
-    if (!book || !selected || !formulaAddr || !formulaInput) return
-    const sheet = sheetIndex()
-    formulaAddr.textContent = cellName(selected.row, selected.column)
-    const raw = editing ? editing.value : book.live.getCellContent(sheet, selected.row, selected.column)
-    if (document.activeElement !== formulaInput) formulaInput.value = raw
+    cellEl(selected.row, selected.column)?.focus({ preventScroll: true })
   }
 
   function growFor(row: number, column: number) {
@@ -159,26 +118,6 @@ export function createInlineSheet(options: InlineOptions): InlineController {
       return true
     }
     return false
-  }
-
-  function moveBy(dr: number, dc: number) {
-    if (!book || !selected) return
-    const sheet = sheetIndex()
-    let row = Math.max(1, Math.min(limits.rows, selected.row + dr))
-    let col = Math.max(1, Math.min(limits.columns, selected.column + dc))
-    // Skip hidden rows/columns in the direction of motion.
-    while (dr && row > 1 && row < limits.rows && !Math.round(book.live.getRowHeight(sheet, row))) row += dr
-    while (dc && col > 1 && col < limits.columns && !Math.round(book.live.getColumnWidth(sheet, col)))
-      col += dc
-    selected = { row, column: col }
-    book.live.setSelectedSheet(sheet)
-    book.select(row, col)
-    const grew = growFor(row, col)
-    if (grew) render()
-    else syncSelection()
-    const td = cellEl(row, col)
-    td?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    focusCell()
   }
 
   function syncSelection() {
@@ -194,11 +133,27 @@ export function createInlineSheet(options: InlineOptions): InlineController {
         td.tabIndex = 0
       }
     }
-    updateFormulaBar()
   }
 
-  function commitEdit(moveDr = 0, moveDc = 0) {
-    if (!book || !editing) return
+  function moveBy(dr: number, dc: number) {
+    if (!book || !selected) return
+    const sheet = sheetIndex()
+    let row = Math.max(1, Math.min(limits.rows, selected.row + dr))
+    let col = Math.max(1, Math.min(limits.columns, selected.column + dc))
+    while (dr && row > 1 && row < limits.rows && !Math.round(book.live.getRowHeight(sheet, row))) row += dr
+    while (dc && col > 1 && col < limits.columns && !Math.round(book.live.getColumnWidth(sheet, col)))
+      col += dc
+    selected = { row, column: col }
+    book.live.setSelectedSheet(sheet)
+    book.select(row, col)
+    if (growFor(row, col)) render()
+    else syncSelection()
+    cellEl(row, col)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    focusCell()
+  }
+
+  function commitOpenEdit() {
+    if (!book || !editing) return false
     const { row, column, value } = editing
     const sheet = sheetIndex()
     editing = undefined
@@ -206,13 +161,19 @@ export function createInlineSheet(options: InlineOptions): InlineController {
       book.live.setUserInput(sheet, row, column, value)
       book.live.evaluate()
     }
+    return true
+  }
+
+  function commitEdit(moveDr = 0, moveDc = 0) {
+    if (!editing) return
+    const { row, column } = editing
+    commitOpenEdit()
+    selected = { row, column }
     if (moveDr || moveDc) {
-      selected = { row, column }
       moveBy(moveDr, moveDc)
       render()
       focusCell()
     } else {
-      selected = { row, column }
       render()
       focusCell()
     }
@@ -225,11 +186,19 @@ export function createInlineSheet(options: InlineOptions): InlineController {
     focusCell()
   }
 
-  function startEdit(row: number, column: number, initial?: string, swallow?: string) {
+  function clearSelection() {
+    const hadEdit = commitOpenEdit()
+    if (!selected && !hadEdit) return
+    selected = undefined
+    if (hadEdit) render()
+    else syncSelection()
+  }
+
+  function startEdit(row: number, column: number, initialValue?: string, swallow?: string) {
     if (!book) return
     const sheet = sheetIndex()
     selected = { row, column }
-    const raw = initial !== undefined ? initial : book.live.getCellContent(sheet, row, column)
+    const raw = initialValue !== undefined ? initialValue : book.live.getCellContent(sheet, row, column)
     editing = { row, column, value: raw, swallow }
     growFor(row, column)
     render()
@@ -303,7 +272,7 @@ export function createInlineSheet(options: InlineOptions): InlineController {
     } else if (key === 'Escape' && bare) {
       event.preventDefault()
       event.stopPropagation()
-      deactivate()
+      clearSelection()
     } else if (key.length === 1 && !ctrlKey && !metaKey && !altKey) {
       event.preventDefault()
       event.stopPropagation()
@@ -315,7 +284,6 @@ export function createInlineSheet(options: InlineOptions): InlineController {
     if (forInputMethod(event)) return
     if (editing) editing.swallow = undefined
     const { key, shiftKey, ctrlKey, metaKey, altKey } = event
-    // Never let CodeMirror or the outer sheet steal keystrokes while typing in a cell.
     event.stopPropagation()
     if (key === 'Enter') {
       if (altKey || metaKey || (ctrlKey && !shiftKey)) {
@@ -324,7 +292,6 @@ export function createInlineSheet(options: InlineOptions): InlineController {
         const end = input.selectionEnd
         input.setRangeText('\n', start, end, 'end')
         if (editing) editing.value = input.value
-        updateFormulaBar()
         return
       }
       event.preventDefault()
@@ -339,7 +306,7 @@ export function createInlineSheet(options: InlineOptions): InlineController {
   }
 
   function handleScroll() {
-    if (!scroller || !active) return
+    if (!scroller) return
     const nearBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - scrollEdge
     const nearRight = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - scrollEdge
     let grew = false
@@ -379,20 +346,13 @@ export function createInlineSheet(options: InlineOptions): InlineController {
         }
         input.oninput = () => {
           if (editing) editing.value = input.value
-          updateFormulaBar()
         }
         input.onkeydown = (event) => handleInputKeyDown(event, input)
         input.onmousedown = (event) => event.stopPropagation()
         input.onblur = () => {
           if (editing && editing.row === row && editing.column === column) {
-            const { value } = editing
-            editing = undefined
-            const sheet = sheetIndex()
-            if (book && value !== book.live.getCellContent(sheet, row, column)) {
-              book.live.setUserInput(sheet, row, column, value)
-              book.live.evaluate()
-            }
-            if (active) render()
+            commitOpenEdit()
+            render()
           }
         }
         td.replaceChildren(input)
@@ -406,12 +366,11 @@ export function createInlineSheet(options: InlineOptions): InlineController {
           if (getSelection()?.isCollapsed === false) return
           event.preventDefault()
           event.stopPropagation()
-          if (editing) commitEdit()
+          const hadEdit = commitOpenEdit()
           selected = { row, column }
           book?.live.setSelectedSheet(sheetIndex())
           book?.select(row, column)
-          const grew = growFor(row, column)
-          if (grew) render()
+          if (hadEdit || growFor(row, column)) render()
           else syncSelection()
           focusCell()
         }
@@ -427,7 +386,7 @@ export function createInlineSheet(options: InlineOptions): InlineController {
   }
 
   function render() {
-    if (!book || !active) return
+    if (!book) return
     const prevLeft = scroller?.scrollLeft ?? 0
     const prevTop = scroller?.scrollTop ?? 0
     const sheet = sheetIndex()
@@ -453,8 +412,7 @@ export function createInlineSheet(options: InlineOptions): InlineController {
     nextScroller.onscroll = handleScroll
     scroller = nextScroller
 
-    const footer = document.createElement('div')
-    footer.className = 'drawn-sheet-footer'
+    const children: HTMLElement[] = [nextScroller]
     if (visibleTabs.length >= 2) {
       const bar = document.createElement('div')
       bar.className = 'drawn-tabs'
@@ -471,85 +429,28 @@ export function createInlineSheet(options: InlineOptions): InlineController {
         }
         button.onclick = (event) => {
           event.stopPropagation()
-          if (editing) commitEdit()
+          commitOpenEdit()
           setTab(one.name)
-          minRows = 0
-          minColumns = 0
-          selected = { row: 1, column: 1 }
+          minRows = initial.rows
+          minColumns = initial.columns
+          selected = undefined
           render()
-          focusCell()
         }
         bar.append(button)
       }
-      footer.append(bar)
+      children.push(bar)
     }
 
-    const strip = document.createElement('div')
-    strip.className = 'drawn-sheet-formula'
-    const addr = document.createElement('span')
-    addr.className = 'drawn-sheet-addr'
-    const input = document.createElement('input')
-    input.type = 'text'
-    input.className = 'drawn-sheet-fx'
-    input.setAttribute('aria-label', 'Cell value or formula')
-    input.onmousedown = (event) => event.stopPropagation()
-    input.onkeydown = (event) => {
-      if (forInputMethod(event)) return
-      event.stopPropagation()
-      if (event.key === 'Enter' && selected && book) {
-        event.preventDefault()
-        const s = sheetIndex()
-        book.live.setUserInput(s, selected.row, selected.column, input.value)
-        book.live.evaluate()
-        moveBy(event.shiftKey ? -1 : 1, 0)
-        render()
-        focusCell()
-      } else if (event.key === 'Escape') {
-        event.preventDefault()
-        updateFormulaBar()
-        focusCell()
-      }
-    }
-    strip.append(addr, input)
-    footer.append(strip)
-    formulaAddr = addr
-    formulaInput = input
-
-    host.classList.add('is-inline-active')
-    body.replaceChildren(nextScroller, footer)
+    body.replaceChildren(...children)
     nextScroller.scrollLeft = prevLeft
     nextScroller.scrollTop = prevTop
-    updateFormulaBar()
-  }
-
-  function deactivate() {
-    if (!active) return
-    if (editing) {
-      const { row, column, value } = editing
-      editing = undefined
-      const sheet = sheetIndex()
-      if (book && value !== book.live.getCellContent(sheet, row, column)) {
-        book.live.setUserInput(sheet, row, column, value)
-        book.live.evaluate()
-      }
-    }
-    active = false
-    selected = undefined
-    minRows = 0
-    minColumns = 0
-    scroller = undefined
-    formulaAddr = undefined
-    formulaInput = undefined
-    host.classList.remove('is-inline-active')
-    const tabs = book ? drawTabs(book.live, { rows: 60, columns: 40, link: drawLink }) : undefined
-    onLeave(tabs)
   }
 
   const onOutsidePointer = (event: PointerEvent) => {
-    if (!active) return
+    if (!selected && !editing) return
     const target = event.target
     if (target instanceof Node && host.contains(target)) return
-    deactivate()
+    clearSelection()
   }
   document.addEventListener('pointerdown', onOutsidePointer, { capture: true, signal })
 
@@ -559,51 +460,47 @@ export function createInlineSheet(options: InlineOptions): InlineController {
   })
 
   return {
-    async activate(row, column, edit = false) {
-      try {
-        const opened = await ensureBook()
-        if (signal.aborted) return
-        active = true
-        selected = { row, column }
-        const sheet = sheetIndex()
-        opened.live.setSelectedSheet(sheet)
-        opened.select(row, column)
-        growFor(row, column)
-        if (edit) startEdit(row, column)
-        else {
-          render()
-          focusCell()
-        }
-      } catch (error) {
-        if (!signal.aborted) report(error)
-      }
-    },
-    sync(text) {
-      if (!book || text === lastSaved) return
+    async load(text) {
+      await startEngine()
+      signal.throwIfAborted()
       lastSaved = text
-      try {
-        book.show(text)
-      } catch (error) {
-        report(error)
+      const opened = new Book(text, {
+        changed() {
+          queueSave()
+        },
+        refresh() {
+          render()
+        },
+        isEditing: () => editing !== undefined,
+      })
+      book?.free()
+      book = opened
+      await refreshImports(opened)
+      if (signal.aborted) return
+      opened.live.evaluate()
+      render()
+    },
+    async sync(text) {
+      if (!book) return this.load(text)
+      if (text !== lastSaved) {
+        lastSaved = text
+        try {
+          book.show(text)
+        } catch (error) {
+          report(error)
+        }
       }
+      await refreshImports(book)
+      if (!signal.aborted) render()
     },
     place() {
-      if (!active || !selected) return undefined
+      if (!selected) return undefined
       return `${tabInFormula(getTab())}!${cellName(selected.row, selected.column)}`
     },
     async flush() {
-      if (editing && book) {
-        const { row, column, value } = editing
-        editing = undefined
-        const sheet = sheetIndex()
-        if (value !== book.live.getCellContent(sheet, row, column)) {
-          book.live.setUserInput(sheet, row, column, value)
-          book.live.evaluate()
-        }
-      }
+      commitOpenEdit()
       await saveChain
     },
-    isActive: () => active,
     dispose() {
       book?.free()
       book = undefined

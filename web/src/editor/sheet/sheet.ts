@@ -85,6 +85,7 @@ export async function sheetWindow(
   let inline: InlineController | undefined
   let loadingInline: Promise<InlineController> | undefined
   const canInline = Boolean(ctx.editEmbed && props.editAsset && version === undefined)
+  if (canInline) host.classList.add('is-live')
   const change =
     ctx.editEmbed &&
     (() => {
@@ -128,10 +129,6 @@ export async function sheetWindow(
         link,
         getTab: () => openTabs.get(id) ?? '',
         setTab: (tabName) => void openTabs.set(id, tabName),
-        onLeave: (tabs) => {
-          if (tabs) body.replaceChildren(...windowOf(id, tabs))
-          else again(currentEntries)
-        },
       })
       inline = created
       return created
@@ -145,32 +142,6 @@ export async function sheetWindow(
 
   if (canInline) {
     host.classList.add('opens')
-    body.addEventListener('mousedown', (event) => {
-      if (inline?.isActive()) return
-      const { target } = event
-      if (!(target instanceof Element) || !target.closest('td') || target.closest('button, a')) return
-      // Keep CodeMirror from moving the editor caret onto the widget on the first click.
-      event.stopPropagation()
-    })
-    body.addEventListener('click', (event) => {
-      if (inline?.isActive()) return
-      const { target } = event
-      if (!(target instanceof Element) || !target.closest('td') || target.closest('button, a')) return
-      if (getSelection()?.isCollapsed === false) return
-      event.preventDefault()
-      event.stopPropagation()
-      const [row, column] = target.closest('td')!.dataset.cell!.split(':').map(Number)
-      void ensureInline().then((ctrl) => ctrl.activate(row, column, false))
-    })
-    body.addEventListener('dblclick', (event) => {
-      if (inline?.isActive()) return
-      const { target } = event
-      if (!(target instanceof Element) || !target.closest('td') || target.closest('button, a')) return
-      event.preventDefault()
-      event.stopPropagation()
-      const [row, column] = target.closest('td')!.dataset.cell!.split(':').map(Number)
-      void ensureInline().then((ctrl) => ctrl.activate(row, column, true))
-    })
   } else if (change) {
     host.classList.add('opens')
     body.addEventListener('click', (event) => {
@@ -187,15 +158,17 @@ export async function sheetWindow(
   async function draw(entries = props.entries ?? []) {
     currentEntries = entries
     const turn = ++newest
+    if (canInline) {
+      const [ctrl, text] = await Promise.all([ensureInline(), readText(id, props.assetURL, signal)])
+      signal.throwIfAborted()
+      if (turn === newest) await ctrl.sync(text)
+      return
+    }
     const [{ drawFile }, text] = await Promise.all([
       loadPart(import('./sheetDrawing')),
       version ?? readText(id, props.assetURL, signal),
     ])
     signal.throwIfAborted()
-    if (inline?.isActive()) {
-      inline.sync(text)
-      return
-    }
     const tabs = await drawFile(text, {
       ...inNote,
       path,
@@ -208,7 +181,7 @@ export async function sheetWindow(
       link,
     })
     signal.throwIfAborted()
-    if (turn === newest && !inline?.isActive()) body.replaceChildren(...windowOf(id, tabs))
+    if (turn === newest) body.replaceChildren(...windowOf(id, tabs))
   }
   const again = (entries: Entry[]) =>
     void draw(entries).catch((error: unknown) => signal.aborted || props.onError?.(errorMessage(error)))

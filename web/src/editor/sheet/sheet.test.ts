@@ -140,7 +140,7 @@ it('shows a sheet with nothing in it, and says when a file is none', async () =>
   expect(host.querySelector('.fr-error')).not.toBeNull()
 })
 
-it('edits cells directly inside the note, grows on navigation, recalculates formulas and saves', async () => {
+it('edits cells directly inside the note without changing the view on click or Escape', async () => {
   files['Budget.sheet'] = sheet({
     cells: { A1: 'Hotel', B1: 100, A2: 'Total', B2: '=B1*2' },
   })
@@ -154,16 +154,21 @@ it('edits cells directly inside the note, grows on navigation, recalculates form
     editAsset,
   })
   const host = note.view.dom
-  await vi.waitUntil(() => host.querySelector('.drawn-sheet'))
+  await vi.waitUntil(() => host.querySelector('.fr-sheet.is-live .drawn-sheet'))
   await settled()
   const cell = (at: string) => host.querySelector<HTMLTableCellElement>(`td[data-cell="${at}"]`)!
 
-  // Clicking a cell activates inline editing with a blank buffer around the data.
+  // Always renders a scrollable grid with empty cells and no custom formula bar chrome.
+  const initialRows = host.querySelectorAll('.drawn-sheet tr').length
+  expect(initialRows).toBeGreaterThanOrEqual(20)
+  expect(host.querySelector('.drawn-sheet-fx')).toBeNull()
+
+  // Clicking a cell selects it without changing the rendered rows or view.
+  const tableBefore = host.querySelector('.drawn-sheet')
   cell('1:2').click()
-  await vi.waitUntil(() => host.querySelector('.fr-sheet.is-inline-active'))
+  expect(host.querySelector('.drawn-sheet')).toBe(tableBefore)
+  expect(host.querySelectorAll('.drawn-sheet tr')).toHaveLength(initialRows)
   expect(cell('1:2').classList.contains('is-selected')).toBe(true)
-  expect(host.querySelectorAll('.drawn-sheet tr').length).toBeGreaterThan(2)
-  expect(host.querySelector<HTMLInputElement>('.drawn-sheet-fx')!.value).toBe('100')
 
   // Pressing Enter opens the inline cell editor; typing a new number and pressing Enter recalculates B2.
   cell('1:2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
@@ -175,26 +180,20 @@ it('edits cells directly inside the note, grows on navigation, recalculates form
 
   expect(cell('1:2').textContent).toBe('150')
   expect(cell('2:2').textContent).toBe('300')
-  // Focus moved down to B2, whose raw formula shows in the quiet formula strip.
   expect(cell('2:2').classList.contains('is-selected')).toBe(true)
-  expect(host.querySelector<HTMLInputElement>('.drawn-sheet-fx')!.value).toBe('=B1*2')
   await vi.waitUntil(() => editAsset.mock.calls.length > 0)
   expect(parseSheet(files['Budget.sheet']).tabs[0].cells?.B1).toBe(150)
 
-  // Moving past the current edge grows more rows automatically (semi-infinite).
-  const initialRows = host.querySelectorAll('.drawn-sheet tr').length
-  for (let i = 0; i < initialRows; i++) {
-    host
-      .querySelector<HTMLTableCellElement>('td.is-selected')!
-      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
-  }
-  expect(host.querySelectorAll('.drawn-sheet tr').length).toBeGreaterThan(initialRows)
-
-  // Escape leaves inline mode and collapses back to the quiet at-rest table.
+  // Pressing Enter on a formula cell shows its raw formula inline.
+  cell('2:2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  expect(host.querySelector<HTMLTextAreaElement>('textarea.drawn-sheet-input')!.value).toBe('=B1*2')
   host
-    .querySelector<HTMLTableCellElement>('td.is-selected')!
+    .querySelector<HTMLTextAreaElement>('textarea.drawn-sheet-input')!
     .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-  await vi.waitUntil(() => !host.querySelector('.fr-sheet.is-inline-active'))
-  expect(host.querySelectorAll('.drawn-sheet tr')).toHaveLength(2)
+
+  // Escape deselects without collapsing or shifting the table.
+  cell('2:2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  expect(host.querySelector('td.is-selected')).toBeNull()
+  expect(host.querySelectorAll('.drawn-sheet tr')).toHaveLength(initialRows)
   expect(cell('2:2').textContent).toBe('300')
 })

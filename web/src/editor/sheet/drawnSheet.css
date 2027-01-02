@@ -71,7 +71,51 @@
 .fr-sheet.opens .drawn-sheet td {
   cursor: cell;
 }
-/* Direct inline editing inside a note. */
+/* An editable sheet in a note: fixed viewport (manually resizable with the block handles),
+   always showing a live scrollable grid of cells without the top toolbar or extra controls. */
+.fr-widget .fr-sheet.is-live {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 280px;
+  min-height: 0;
+  padding-inline-start: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--corner-l);
+  overflow: clip;
+  background: var(--bg);
+}
+.fr-sized .fr-sheet.is-live {
+  flex: 1 1 0;
+  height: 100%;
+}
+.fr-sized > .fr-body:has(.fr-sheet.is-live) {
+  overflow: visible;
+}
+.fr-frame:has(.fr-sheet.is-live) > .fr-handles {
+  border-radius: var(--corner-l);
+}
+.fr-widget .fr-sheet.is-live > .fr-projection {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+  height: 100%;
+}
+.fr-sheet.is-live .drawn-sheet-window {
+  flex: 1 1 0;
+  min-height: 0;
+  height: 100%;
+}
+.fr-sheet.is-live .drawn-sheet.has-grid {
+  margin: -1px 0 0 -1px;
+}
+.fr-sheet.is-live .drawn-tabs {
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+/* Direct inline cell selection and editing inside a note. */
 .drawn-sheet.drawn-sheet td.is-selected {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
@@ -99,53 +143,4 @@
   line-height: inherit;
   color: var(--fg);
   background: var(--bg);
-}
-.drawn-sheet-footer {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 6px;
-}
-.drawn-sheet-footer .drawn-tabs {
-  padding-top: 0;
-}
-.drawn-sheet-formula {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 180px;
-  max-width: 380px;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--corner-s, 4px);
-  background: var(--panel);
-  font:
-    12px/1.4 system-ui,
-    sans-serif;
-}
-.drawn-sheet-formula:focus-within {
-  border-color: var(--focus);
-}
-.drawn-sheet-addr {
-  flex: none;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--focus);
-}
-.drawn-sheet-fx {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  outline: none;
-  background: transparent;
-  color: var(--fg);
-  font:
-    12px/1.4 ui-monospace,
-    SFMono-Regular,
-    monospace;
 }
