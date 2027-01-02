@@ -56,14 +56,15 @@
 // The search by meaning is in semantic_*.go: semantic_index.go has its tables and
 // what the owner does with the index, semantic_files.go knows which files are in it,
 // semantic_chunks.go cuts texts into parts, semantic_pass.go embeds what changed,
-// semantic_batch.go does it for many texts at once, and semantic_query.go answers a
-// search. The requests are in provider_embed.go and provider_batch.go.
+// and semantic_query.go answers a search. provider_embed.go has the vector helpers.
 //
-// provider.go says what a provider can do. protocol.go chooses which of
-// provider_openai.go, provider_anthropic.go and provider_gemini.go speaks with it, and
-// the other provider_*.go have what else is asked of it, such as pictures. request.go
-// sends all of these and sorts the errors. completion.go has a message to a model and its
-// answer, stream.go reads that as it comes, and assembly.go puts it together. prices.go
+// provider.go says what a provider can do. protocol.go resolves each provider protocol,
+// bifrost_hub.go routes all OpenAI, OpenRouter, Anthropic and Gemini calls through
+// Bifrost, and bifrost_bridge.go runs Bifrost's outbound HTTP through Folio's hardened
+// transport and call logger. The other provider_*.go files hold images, voice, search
+// and catalog helpers. request.go sends direct HTTP requests and classifies errors.
+// completion.go has a message to a model and its answer, stream.go holds streaming
+// timeouts and limits, and assembly.go puts a streamed answer together. prices.go
 // knows what the models cost.
 //
 // wire.go has the JSON that the browser exchanges with the routes below. errors.go has

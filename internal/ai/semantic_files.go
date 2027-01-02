@@ -156,7 +156,6 @@ func (s *Service) estimateIndex(ctx context.Context, model string, all bool) (Se
 	if err != nil {
 		return out, err
 	}
-	files, chunks := 0, 0 // without any vector
 	for _, f := range s.filesToIndex() {
 		if ctx.Err() != nil {
 			return out, ctx.Err()
@@ -181,19 +180,13 @@ func (s *Service) estimateIndex(ctx context.Context, model string, all bool) (Se
 				out.Tokens += roughTokens(ch.text)
 			}
 		}
-		if missing == len(d.chunks) {
-			files, chunks = files+1, chunks+missing
-		}
 	}
-	if oa, ok := prov.(*openAI); ok && oa.local {
+	if bp, ok := prov.(*bifrostProvider); ok && bp.local {
 		out.Local = true
 		return out, nil
 	}
 	if p := s.priceOf(ctx, model); p != nil {
 		cost := p.of(used{Read: out.Tokens})
-		if batchesOf(prov) != nil && s.indexer.bulk(files, chunks) {
-			cost /= 2
-		}
 		out.Cost = &cost
 	}
 	return out, nil

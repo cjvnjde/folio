@@ -431,13 +431,8 @@ func (s *Service) attachProviderLogger(p provider, name string) {
 	if s.callLog == nil || p == nil {
 		return
 	}
-	switch v := p.(type) {
-	case *openAI:
-		attachClientLogger(v.client, s.callLog, name)
-	case *anthropicProvider:
-		attachClientLogger(v.client, s.callLog, name)
-	case *geminiProvider:
-		attachClientLogger(v.client, s.callLog, name)
+	if bp, ok := p.(*bifrostProvider); ok {
+		attachClientLogger(bp.client, s.callLog, name)
 	}
 }
 

@@ -51,10 +51,6 @@ func kinds(answer *answering) map[string]func(context.Context) error {
 			_, err := p.embed(ctx, "m", []string{"a"}, embedDocument)
 			return err
 		}
-		out[name+" batch"] = func(ctx context.Context) error {
-			_, err := p.(batchEmbedder).startEmbedBatch(ctx, "m", []string{"a"})
-			return err
-		}
 		out[name+" picture"] = func(ctx context.Context) error {
 			_, err := p.generateImage(ctx, "m", "a cat", nil)
 			return err
@@ -124,21 +120,12 @@ func TestACreatedAnswerIsAnAnswer(t *testing.T) {
 	}
 }
 
-// Only what Folio sends can be too long or have a field too much. A batch job that is gone
-// stays gone, whatever words the provider has for that.
+// Only what Folio sends can be too long or have a field too much.
 func TestARequestWithoutContentIsNeverTooLong(t *testing.T) {
 	answer := &answering{status: 404, body: "no job with this context length"}
 	openAI := newOpenAI("https://api.openai.com/v1", "k", "", 1<<20, nil)
 	google := newGemini("https://generativelanguage.googleapis.com/v1beta", "k", "", 1<<20, nil)
 	openAI.client.Transport, google.client.Transport = answer, answer
-	for _, p := range []batchEmbedder{openAI, google} {
-		if _, err := p.pollEmbedBatch(t.Context(), batchEmbedJob{ID: "batches/1"}, 1); !refused(err, 404) {
-			t.Errorf("%T asked about a job: %v", p, err)
-		}
-		if _, err := p.downloadEmbedBatch(t.Context(), "files/1", 1); !refused(err, 404) {
-			t.Errorf("%T loaded vectors: %v", p, err)
-		}
-	}
 	for _, p := range []provider{openAI, google, newAnthropicWith(answer)} {
 		if _, err := p.listModels(t.Context()); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
 			t.Errorf("%T listed models: %v", p, err)
@@ -146,7 +133,7 @@ func TestARequestWithoutContentIsNeverTooLong(t *testing.T) {
 	}
 }
 
-func newAnthropicWith(answer http.RoundTripper) *anthropicProvider {
+func newAnthropicWith(answer http.RoundTripper) *bifrostProvider {
 	p := newAnthropic("https://api.anthropic.com", "k", "", 1<<20, nil)
 	p.client.Transport = answer
 	return p
@@ -156,7 +143,7 @@ func newAnthropicWith(answer http.RoundTripper) *anthropicProvider {
 func TestTheSameRequestIsTheSameText(t *testing.T) {
 	answer := &answering{status: 503}
 	for name, ask := range kinds(answer) {
-		if slices.Contains([]string{"OpenAI batch", "OpenAI changed picture", "OpenAI recording"}, name) {
+		if slices.Contains([]string{"OpenAI changed picture", "OpenAI recording"}, name) {
 			continue // A form has a new boundary each time.
 		}
 		answer.asked = nil

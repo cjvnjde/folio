@@ -1,14 +1,10 @@
 package ai
 
 import (
-	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"net/http"
-	"slices"
-	"time"
 )
 
 var errCatalog = errors.New("The AI provider returned an invalid or oversized model list.")
@@ -19,43 +15,6 @@ func catalogError(err error) error {
 		return fmt.Errorf("The model list returned HTTP %d. Check the provider URL and credentials.", status.code)
 	}
 	return errors.New("Could not load models. Check the provider URL and connection.")
-}
-
-// listModels gives everything that the provider offers. OpenRouter leaves the
-// models that only make pictures or write down speech out of its list, and has
-// another one for each. Where a provider has none, nothing tells which models can do
-// it, so any of them may.
-func (p *openAI) listModels(ctx context.Context) ([]AvailableModel, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	models, err := p.modelsAt(ctx, "/models")
-	if err != nil {
-		return nil, err
-	}
-	if images, err := p.modelsAt(ctx, "/images/models"); err == nil {
-		models = able(models, images, func(m *AvailableModel) *bool { return &m.Image })
-	} else if p.router {
-		return nil, err // The list is there, and did not come this time.
-	}
-	if voices, err := p.modelsAt(ctx, "/audio/transcriptions/models"); err == nil {
-		models = able(models, voices, func(m *AvailableModel) *bool { return &m.Voice })
-	} else if p.router {
-		return nil, err
-	} else {
-		for i := range models {
-			models[i].Voice = true
-		}
-	}
-	if p.router {
-		if embeds, err := p.modelsAt(ctx, "/embeddings/models"); err == nil {
-			models = able(models, embeds, func(m *AvailableModel) *bool { return &m.Embedding })
-		}
-	} else {
-		for i := range models {
-			models[i].Embedding = true
-		}
-	}
-	return models, nil
 }
 
 // able notes what exactly the models of a list can do, and adds those that are new.
@@ -81,38 +40,6 @@ func able(models, list []AvailableModel, can func(*AvailableModel) *bool) []Avai
 		*can(&models[i]) = true
 	}
 	return models
-}
-
-func (p *openAI) modelsAt(ctx context.Context, path string) ([]AvailableModel, error) {
-	res, err := p.send(ctx, providerRequest{method: http.MethodGet, url: path, accept: "application/json"})
-	if err != nil {
-		return nil, catalogError(err)
-	}
-	var out struct {
-		Data  []AvailableModel `json:"data"`
-		Error *struct{}        `json:"error"`
-	}
-	// Enforce the entry cap while decoding, before allocating the entire list.
-	seen := make(map[string]bool)
-	entries := json.UnmarshalFunc(func(raw []byte, dst *AvailableModel) error {
-		if len(seen) >= 4096 {
-			return errCatalog
-		}
-		m, err := parseModel(raw)
-		if err != nil || seen[m.ID] || m.ID == p.key || slices.Contains(m.Levels, p.key) {
-			return errCatalog
-		}
-		seen[m.ID] = true
-		*dst = m
-		return nil
-	})
-	if readJSON(res, 4<<20, &out, json.WithUnmarshalers(entries)) != nil || out.Error != nil || out.Data == nil {
-		return nil, errCatalog
-	}
-	if len(out.Data) == 0 {
-		return nil, errors.New("The AI provider returned no models. Check model access for this key.")
-	}
-	return out.Data, nil
 }
 
 // The OpenAI list format guarantees only an ID. Use explicit capability hints

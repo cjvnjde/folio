@@ -188,7 +188,7 @@ func TestVoiceModelOfOpenRouter(t *testing.T) {
 	if got := s.Config().VoiceModel; got != voiceModels["https://openrouter.ai"] {
 		t.Fatalf("no voice model at first: %q", got)
 	}
-	s.provider.(*openAI).client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+	s.provider.(*bifrostProvider).client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"a"}]}`))}, nil
 	})
 	mux := http.NewServeMux()
@@ -212,7 +212,8 @@ func TestListsOfWhatModelsDo(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	p := &openAI{endpoint: server.URL + "/v1", key: "synthetic", client: server.Client()}
+	p := newOpenAI(server.URL+"/v1", "synthetic", "", 1<<20, nil)
+	t.Cleanup(p.remove)
 	list := func() string {
 		t.Helper()
 		models, err := p.listModels(t.Context())
@@ -251,7 +252,8 @@ func TestOpenRouterEmbeddingListPreservesPrice(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	p := &openAI{endpoint: server.URL + "/v1", key: "synthetic", client: server.Client(), router: true}
+	p, _, _ := newBifrostProvider(nil, ProviderProtocolOpenRouter, server.URL+"/v1", "synthetic", "", 1<<20, nil)
+	t.Cleanup(p.remove)
 	models, err := p.listModels(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +284,8 @@ func TestAListThatOpenRouterDoesNotSend(t *testing.T) {
 			io.WriteString(w, `{"data":[{"id":"writer"}]}`)
 		}))
 		t.Cleanup(server.Close)
-		p := &openAI{endpoint: server.URL + "/v1", key: "synthetic", client: server.Client(), router: true}
+		p, _, _ := newBifrostProvider(nil, ProviderProtocolOpenRouter, server.URL+"/v1", "synthetic", "", 1<<20, nil)
+		t.Cleanup(p.remove)
 		if models, err := p.listModels(t.Context()); err == nil {
 			t.Errorf("without %s: %+v", missing, models)
 		}

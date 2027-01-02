@@ -13,17 +13,20 @@ import (
 
 var errImage = errors.New("The AI endpoint did not return a valid image. Choose a model that returns base64 PNG or JPEG images.")
 
-// generateImage makes a new picture, or a changed copy of a source.
-func (p *openAI) generateImage(ctx context.Context, model, prompt string, source *picture) (picture, error) {
+// generateImageDirect calls OpenAI-compatible /images/generations, /images/edits,
+// and OpenRouter's /images input_references fallback directly through the provider's
+// hardened client (used where Bifrost's OpenRouter provider lacks image support or
+// where OpenAI-compatible proxies fall back from 404 /images/edits to /images).
+func (p *bifrostProvider) generateImageDirect(ctx context.Context, model, prompt string, source *picture) (picture, error) {
 	var res *http.Response
 	var err error
 	if source != nil {
-		res, err = p.editImage(ctx, model, prompt, *source)
+		res, err = p.editImageDirect(ctx, model, prompt, *source)
 		if err != nil {
 			err = fmt.Errorf("Image edit failed. Check that the provider and model can edit images. %w", err)
 		}
 	} else {
-		res, err = p.post(ctx, "/images/generations", "application/json", struct {
+		res, err = p.postDirect(ctx, "/images/generations", "application/json", struct {
 			Model  string `json:"model"`
 			Prompt string `json:"prompt"`
 		}{model, prompt})
@@ -58,7 +61,7 @@ func (p *openAI) generateImage(ctx context.Context, model, prompt string, source
 }
 
 // Never forward the vault ID, hash, filename or surrounding Markdown.
-func (p *openAI) editImage(ctx context.Context, model, prompt string, source picture) (*http.Response, error) {
+func (p *bifrostProvider) editImageDirect(ctx context.Context, model, prompt string, source picture) (*http.Response, error) {
 	var buf bytes.Buffer
 	form := multipart.NewWriter(&buf)
 	if form.WriteField("model", model) != nil || form.WriteField("prompt", prompt) != nil {
@@ -74,14 +77,14 @@ func (p *openAI) editImage(ctx context.Context, model, prompt string, source pic
 	if _, err = part.Write(source.data); err != nil || form.Close() != nil {
 		return nil, errProvider
 	}
-	res, err := p.postForm(ctx, "/images/edits", form, &buf)
+	res, err := p.postFormDirect(ctx, "/images/edits", form.FormDataContentType(), buf.Bytes())
 	if !refused(err, http.StatusNotFound) {
 		return res, err
 	}
 	// OpenRouter has no /images/edits and takes the picture as a reference. Do
 	// not send that to /images/generations: a provider that ignores the unknown
 	// field there would return an unrelated picture.
-	return p.post(ctx, "/images", "application/json", struct {
+	return p.postDirect(ctx, "/images", "application/json", struct {
 		Model      string        `json:"model"`
 		Prompt     string        `json:"prompt"`
 		References []contentPart `json:"input_references"`

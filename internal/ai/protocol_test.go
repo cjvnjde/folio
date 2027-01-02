@@ -20,7 +20,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"folio/internal/secrets"
@@ -857,25 +856,29 @@ func TestNativeRequestsLeaveNothingRunning(t *testing.T) {
 		return &http.Response{StatusCode: 400, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}")), Request: r}, nil
 	})}
 	claude, google := newAnthropic("https://api.anthropic.com", "k", "", 1<<20, nil), newGemini("https://generativelanguage.googleapis.com/v1beta", "k", "", 1<<20, nil)
+	defer claude.remove()
+	defer google.remove()
 	claude.client, google.client = client, client
 	for name, p := range map[string]provider{"anthropic": claude, "gemini": google} {
 		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				ctx, stop := context.WithCancel(t.Context())
-				defer stop()
-				before := runtime.NumGoroutine()
-				const requests = 20
-				for range requests {
-					if _, err := p.complete(ctx, completionRequest{Model: "m", Messages: []message{{Role: "user", Content: "hi"}}}, nil); !refused(err, 400) {
-						t.Fatal(err)
-					}
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			// Warm up one request so persistent connection-pool goroutines are already counted.
+			if _, err := p.complete(ctx, completionRequest{Model: "m", Messages: []message{{Role: "user", Content: "hi"}}}, nil); !refused(err, 400) {
+				t.Fatal(err)
+			}
+			before := runtime.NumGoroutine()
+			const requests = 20
+			for range requests {
+				if _, err := p.complete(ctx, completionRequest{Model: "m", Messages: []message{{Role: "user", Content: "hi"}}}, nil); !refused(err, 400) {
+					t.Fatal(err)
 				}
-				synctest.Wait()
-				// Something of an earlier test may still end meanwhile.
-				if after := runtime.NumGoroutine(); after > before+requests/2 {
-					t.Errorf("%d goroutines wait for the end of the run", after-before)
-				}
-			})
+			}
+			runtime.Gosched()
+			// Something of an earlier test may still end meanwhile.
+			if after := runtime.NumGoroutine(); after > before+requests/2 {
+				t.Errorf("%d goroutines wait for the end of the run", after-before)
+			}
 		})
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -347,113 +346,6 @@ func TestTheIndexTriesAgainWhenAnErrorCanPass(t *testing.T) {
 	}
 }
 
-// batches is a provider that also has batch jobs, which are over at once.
-type batches struct {
-	provider
-	started  int
-	status   batchEmbedStatus
-	download func(count int) ([][]float32, error)
-	refused  error // for every new job
-}
-
-func (b *batches) supportsBatchEmbed() bool { return true }
-func (b *batches) maxAsyncBatchItems() int  { return 100 }
-func (b *batches) startEmbedBatch(context.Context, string, []string) (batchEmbedJob, error) {
-	if b.refused != nil {
-		return batchEmbedJob{}, b.refused
-	}
-	b.started++
-	return batchEmbedJob{ID: "job"}, nil
-}
-func (b *batches) pollEmbedBatch(context.Context, batchEmbedJob, int) (batchEmbedStatus, error) {
-	return b.status, nil
-}
-func (b *batches) downloadEmbedBatch(_ context.Context, _ string, count int) ([][]float32, error) {
-	return b.download(count)
-}
-func (b *batches) cancelEmbedBatch(context.Context, batchEmbedJob) error { return nil }
-
-func (e *embedder) withBatches(t *testing.T, store *vault.Store) (*Service, *batches) {
-	t.Helper()
-	svc := e.indexed(t, store)
-	svc.mu.Lock()
-	jobs := &batches{provider: svc.providers["p_test"].client, status: batchEmbedStatus{State: "succeeded", OutputFile: "file"}}
-	svc.providers["p_test"].client = jobs
-	svc.mu.Unlock()
-	svc.indexer.asyncMinChunks = 2
-	svc.indexer.batchPollInterval = time.Millisecond
-	return svc, jobs
-}
-
-func vectors(count int, without ...int) [][]float32 {
-	vecs := make([][]float32, count)
-	for i := range vecs {
-		if !slices.Contains(without, i) {
-			vecs[i] = []float32{1, 0}
-		}
-	}
-	return vecs
-}
-
-func TestABatchIsNotPaidTwice(t *testing.T) {
-	store, provider := openVault(t), newEmbedder(t)
-	for _, id := range []string{"first", "second", "third"} {
-		writeNote(t, store, id, "Some words")
-	}
-	svc, jobs := provider.withBatches(t, store)
-	svc.setDesiredEmbeddingModel(testEmbedder, false)
-
-	// The connection was lost during the download. The next try gets the same job.
-	jobs.download = func(int) ([][]float32, error) { return nil, errProvider }
-	if again := svc.runIndexPass(t.Context(), false, false); again != indexRetry {
-		t.Errorf("after a lost connection: tries again after %v", again)
-	}
-	// One text failed, so its file is sent by itself.
-	jobs.download = func(count int) ([][]float32, error) { return vectors(count, 1), nil }
-	svc.runIndexPass(t.Context(), false, false)
-	wantState(t, svc, "after a batch with a text that failed", "ready")
-	if sent := provider.take(); jobs.started != 1 || len(sent) != 1 || !strings.Contains(sent[0], "second") {
-		t.Errorf("%d jobs were started, and %q was sent without one", jobs.started, sent)
-	}
-	if n := svc.SearchIndexStatus().Chunks; n != 3 {
-		t.Errorf("%d of 3 notes are indexed", n)
-	}
-
-	// What a job had ready when its time was over is kept. Another job is up to the owner.
-	svc.ReindexSearch(t.Context(), true)
-	jobs.status = batchEmbedStatus{State: "failed", OutputFile: "file", Error: "It took too long."}
-	svc.runIndexPass(t.Context(), false, false)
-	wantState(t, svc, "after a job that failed", "error")
-	writeNote(t, store, "fourth", "More words")
-	svc.runIndexPass(t.Context(), false, false)
-	if n := svc.SearchIndexStatus().Chunks; jobs.started != 2 || len(provider.take()) != 0 || n != 3 {
-		t.Errorf("%d jobs were started, and %d notes are indexed", jobs.started, n)
-	}
-	var old int
-	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_embeddings WHERE content_hash=''`).Scan(&old); err != nil || old != 1 {
-		t.Errorf("%d notes still have their old vectors, want the one that failed: %v", old, err)
-	}
-	jobs.status = batchEmbedStatus{State: "succeeded", OutputFile: "file"}
-	jobs.download = func(count int) ([][]float32, error) { return vectors(count), nil }
-	svc.ReindexSearch(t.Context(), false)
-	svc.runIndexPass(t.Context(), false, false)
-	wantState(t, svc, "after the owner tried again", "ready")
-}
-
-func TestABatchKeepsTheOtherPartsOfAFile(t *testing.T) {
-	store, provider := openVault(t), newEmbedder(t)
-	writeNote(t, store, "first", "Some words")
-	writeNote(t, store, "second", "## One\n\n"+strings.Repeat("sun ", 150)+"\n\n## Two\n\n"+strings.Repeat("rain ", 150))
-	svc, jobs := provider.withBatches(t, store)
-	svc.setDesiredEmbeddingModel(testEmbedder, false)
-	jobs.download = func(count int) ([][]float32, error) { return vectors(count, count-1), nil }
-	svc.runIndexPass(t.Context(), false, false)
-	wantState(t, svc, "after a batch with a text that failed", "ready")
-	if sent := provider.take(); jobs.started != 1 || len(sent) != 1 || !strings.Contains(sent[0], "rain") || svc.SearchIndexStatus().Chunks != 3 {
-		t.Errorf("%d jobs, %q was sent without one, and %d of 3 parts are there", jobs.started, sent, svc.SearchIndexStatus().Chunks)
-	}
-}
-
 // A file can need several requests. What they brought stays when the next one fails.
 func TestALongFileIsNotPaidTwice(t *testing.T) {
 	store, provider := openVault(t), newEmbedder(t)
@@ -545,31 +437,6 @@ func TestAReplacedDocumentKeepsWhatIsPaid(t *testing.T) {
 	svc.runIndexPass(t.Context(), false, false)
 	if n := svc.SearchIndexStatus().Chunks; n != 0 {
 		t.Errorf("%d parts of a broken file are left", n)
-	}
-}
-
-func TestTheOutputOfTheLargestBatchCanBeRead(t *testing.T) {
-	const numbers, digits = 4096, len("-0.000123456789012345678, ")
-	for name, p := range map[string]batchEmbedder{"OpenAI": &openAI{}, "Gemini": &geminiProvider{}} {
-		items := p.maxAsyncBatchItems()
-		if need := int64(items) * int64(numbers*digits); batchOutputLimit(items) < need {
-			t.Errorf("%s: %d texts can need %d bytes, and only %d are read", name, items, need, batchOutputLimit(items))
-		}
-	}
-}
-
-func TestAKeyWithoutBatchesStillGetsAnIndex(t *testing.T) {
-	for status, sent := range map[int]int{400: 2, 401: 2, 403: 2, 404: 2, 429: 2, 501: 2, 408: 0, 500: 0} {
-		store, provider := openVault(t), newEmbedder(t)
-		writeNote(t, store, "first", "Some words")
-		writeNote(t, store, "second", "Other words")
-		svc, jobs := provider.withBatches(t, store)
-		jobs.refused = statusError{code: status}
-		svc.setDesiredEmbeddingModel(testEmbedder, false)
-		svc.IndexSearchNow(t.Context())
-		if got := len(provider.take()); got != sent {
-			t.Errorf("a new job answers %d: sent %d texts without one, want %d", status, got, sent)
-		}
 	}
 }
 
@@ -825,73 +692,11 @@ func TestTheOldIndexIsUsedUntilTheNewOneIsThere(t *testing.T) {
 	finds("after it is done")
 }
 
-func TestChangesDuringABatchJobDontWaitForIt(t *testing.T) {
-	store, provider := openVault(t), newEmbedder(t)
-	for _, id := range []string{"first", "second", "third"} {
-		writeNote(t, store, id, "Some words of "+id)
-	}
-	svc, jobs := provider.withBatches(t, store)
-	jobs.download = func(count int) ([][]float32, error) { return vectors(count), nil }
-	jobs.status = batchEmbedStatus{State: "running", Total: 3, Completed: 1}
-	svc.setDesiredEmbeddingModel(testEmbedder, false)
-	pass := func() { svc.runIndexPass(t.Context(), false, false) }
-	want := func(when, state string, started, indexed int, sent ...string) {
-		t.Helper()
-		got := provider.take()
-		st := svc.SearchIndexStatus()
-		if st.State != state || st.BatchMode != (state == "indexing") || st.IndexedFiles != indexed || jobs.started != started || !slices.EqualFunc(got, sent, strings.Contains) {
-			t.Errorf("%s: %s with %d files, %d jobs, sent %q", when, st.State, st.IndexedFiles, jobs.started, got)
-		}
-	}
-	pass()
-	want("while the job runs", "indexing", 1, 1)
-
-	writeNote(t, store, "first", "Newer words of first")
-	writeNote(t, store, "fourth", "Words of fourth")
-	svc.indexer.asyncMinChunks = 3
-	pass()
-	want("after two changes", "indexing", 1, 3, "Newer words", "of fourth")
-	// So much at once waits for the next job.
-	for _, id := range []string{"a", "b", "c"} {
-		writeNote(t, store, id, "Many words")
-	}
-	pass()
-	want("after many new notes", "indexing", 1, 3)
-	writeNote(t, store, "a", "Changed words")
-	pass()
-	want("after a change of one that waits", "indexing", 1, 4, "Changed words")
-
-	jobs.status = batchEmbedStatus{State: "succeeded", OutputFile: "file"}
-	svc.indexer.job.askedAt = time.Time{}
-	svc.indexer.asyncMinChunks = 2
-	pass()
-	want("after the job", "ready", 2, 7)
-	pass()
-	want("with nothing left", "ready", 2, 7)
-	doc, err := store.Read("first")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var excerpt string
-	if err := svc.db.QueryRow(`SELECT excerpt FROM ai_search_embeddings WHERE entry_id='first'`).Scan(&excerpt); err != nil || excerpt != doc.Text {
-		t.Errorf("the old job left %q of the newer note: %v", excerpt, err)
-	}
-}
-
-func TestAJobThatRunsLongIsAskedAboutLessOften(t *testing.T) {
-	for age, want := range map[time.Duration]time.Duration{0: 5 * time.Second, 5 * time.Minute: 30 * time.Second, 10 * time.Hour: time.Minute} {
-		job := &batchJob{startedAt: time.Now().Add(-age)}
-		if got := job.askEvery(5 * time.Second).Round(time.Second); got != want {
-			t.Errorf("after %v: every %v, want %v", age, got, want)
-		}
-	}
-}
-
 func TestTheSizeOfAnIndexIsKnownBeforeItIsPaid(t *testing.T) {
 	store, provider := openVault(t), newEmbedder(t)
 	writeNote(t, store, "first", strings.Repeat("word ", 200))
 	writeNote(t, store, "second", strings.Repeat("слово ", 200))
-	svc, _ := provider.withBatches(t, store)
+	svc := provider.indexed(t, store)
 	mux := http.NewServeMux()
 	svc.Register(mux)
 	estimate := func(query string) (out SearchIndexEstimate) {
@@ -922,12 +727,8 @@ func TestTheSizeOfAnIndexIsKnownBeforeItIsPaid(t *testing.T) {
 	svc.config.Prices = map[string]ModelPrice{testEmbedder: {Read: 2}}
 	svc.mu.Unlock()
 	full := float64(first.Tokens) * 2 / million
-	if got := cost(model); got != full/2 {
-		t.Errorf("a batch job costs %v, want half of %v", got, full)
-	}
-	svc.indexer.asyncMinFiles = 5
 	if got := cost(model); got != full {
-		t.Errorf("without a job it costs %v, want %v", got, full)
+		t.Errorf("cost = %v, want %v", got, full)
 	}
 
 	svc.setDesiredEmbeddingModel(testEmbedder, false)

@@ -9,13 +9,13 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 )
 
 func TestToolArgumentsBoundedAndComplete(t *testing.T) {
 	chunk := `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","type":"function","function":{"name":"apply_edits","arguments":"{}"}}]}}]}` + "\n\n"
-	p := openAI{maxOutput: 512}
+	p := newOpenAI("https://provider.example/v1", "k", "", 512, nil)
+	t.Cleanup(p.remove)
 	if _, err := p.readCompletion(strings.NewReader(chunk), "text/event-stream", listener{}, func() {}, func() {}); err != errCut {
 		t.Errorf("accepted an interrupted call: %v", err)
 	}
@@ -31,15 +31,19 @@ func TestAnEndlessAnswerIsNotALostConnection(t *testing.T) {
 	endless := func() io.Reader {
 		return readerFunc(func(b []byte) (int, error) { return copy(b, sign), nil })
 	}
+	oa := newOpenAI("https://provider.example/v1", "k", "", 512, nil)
+	an := newAnthropic("https://provider.example", "k", "", 512, nil)
+	gm := newGemini("https://provider.example/v1beta", "k", "", 512, nil)
+	t.Cleanup(func() { oa.remove(); an.remove(); gm.remove() })
 	for name, read := range map[string]func(io.Reader) (completion, error){
 		"OpenAI": func(r io.Reader) (completion, error) {
-			return (&openAI{maxOutput: 512}).readCompletion(r, "text/event-stream", listener{}, func() {}, func() {})
+			return oa.readCompletion(r, "text/event-stream", listener{}, func() {}, func() {})
 		},
 		"Anthropic": func(r io.Reader) (completion, error) {
-			return (&anthropicProvider{maxOutput: 512}).readStream(nil, r, "text/event-stream", listener{}, func() {})
+			return an.readStream(nil, r, "text/event-stream", listener{}, func() {})
 		},
 		"Gemini": func(r io.Reader) (completion, error) {
-			return (&geminiProvider{maxOutput: 512}).readStream(r, "text/event-stream", listener{}, func() {})
+			return gm.readStream(nil, r, "text/event-stream", listener{}, func() {})
 		},
 	} {
 		if _, err := read(endless()); err != errBudget {
@@ -52,13 +56,14 @@ func TestAnEndlessAnswerIsNotALostConnection(t *testing.T) {
 }
 
 func TestManyNotesInOneStep(t *testing.T) {
+	p := newOpenAI("https://provider.example/v1", "k", "", 64<<10, nil)
+	t.Cleanup(p.remove)
 	calls := func(n int) (completion, error) {
 		var b strings.Builder
 		for i := range n {
 			fmt.Fprintf(&b, `data: {"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"call-%d","type":"function","function":{"name":"read","arguments":"{}"}}]}}]}`+"\n\n", i, i)
 		}
 		b.WriteString(`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n")
-		p := openAI{maxOutput: 64 << 10}
 		return p.readCompletion(strings.NewReader(b.String()), "text/event-stream", listener{}, func() {}, func() {})
 	}
 	if out, err := calls(20); err != nil || len(out.ToolCalls) != 20 || out.ToolCalls[19].ID != "call-19" {
@@ -71,6 +76,8 @@ func TestManyNotesInOneStep(t *testing.T) {
 
 func TestCompletionFromDifferentProviders(t *testing.T) {
 	const end = `{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}`
+	p := newOpenAI("https://provider.example/v1", "k", "", 4096, nil)
+	t.Cleanup(p.remove)
 	for _, tc := range []struct {
 		name   string
 		chunks []string
@@ -99,7 +106,6 @@ func TestCompletionFromDifferentProviders(t *testing.T) {
 			`{"choices":[{"message":{"content":"Hello"},"finish_reason":"stop"}]}`,
 		}, `Hello`},
 	} {
-		p := openAI{maxOutput: 4096}
 		var streamed strings.Builder
 		out, err := p.readCompletion(strings.NewReader("data: "+strings.Join(tc.chunks, "\n\ndata: ")+"\n\n"), "text/event-stream", listener{text: func(s string) { streamed.WriteString(s) }}, func() {}, func() {})
 		got := []string{}
@@ -160,23 +166,28 @@ data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","type":"function",
 
 func TestLongAnswerIsNotCutOff(t *testing.T) {
 	p := newProvider(settingsFor("https://provider.example"))
-	synctest.Test(t, func(t *testing.T) {
-		body, answer := io.Pipe()
-		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
-			context.AfterFunc(r.Context(), func() { body.CloseWithError(r.Context().Err()) })
-			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: body, Request: r}, nil
-		})
-		go func() {
-			for range 4 {
-				time.Sleep(2 * time.Minute)
-				io.WriteString(answer, `data: {"choices":[{"delta":{"content":"a"}}]}`+"\n\n")
-			}
-			io.WriteString(answer, "data: [DONE]\n\n")
-		}()
-		if out, err := p.complete(t.Context(), completionRequest{}, nil); err != nil || out.Content != "aaaa" {
-			t.Errorf("%q, %v", out.Content, err)
-		}
+	defer p.remove()
+	if p.client.Timeout != 0 {
+		t.Fatalf("http client must not impose a total streaming timeout, got %v", p.client.Timeout)
+	}
+	p.silence = 60 * time.Millisecond
+	p.wordless = time.Second
+	body, answer := io.Pipe()
+	p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
+		context.AfterFunc(r.Context(), func() { body.CloseWithError(r.Context().Err()) })
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: body, Request: r}, nil
 	})
+	go func() {
+		defer answer.Close()
+		for range 4 {
+			time.Sleep(25 * time.Millisecond)
+			io.WriteString(answer, `data: {"choices":[{"delta":{"content":"a"}}]}`+"\n\n")
+		}
+		io.WriteString(answer, "data: [DONE]\n\n")
+	}()
+	if out, err := p.complete(t.Context(), completionRequest{Model: "m", Messages: []message{{Role: "user", Content: "hi"}}}, nil); err != nil || out.Content != "aaaa" {
+		t.Errorf("%q, %v", out.Content, err)
+	}
 }
 
 func TestPromptCachingHeadersAcrossProviders(t *testing.T) {
@@ -190,7 +201,11 @@ func TestPromptCachingHeadersAcrossProviders(t *testing.T) {
 	}
 	capture := func(baseURL string, req completionRequest) map[string]any {
 		t.Helper()
+		if len(req.Messages) == 0 {
+			req.Messages = []message{{Role: "user", Content: "hi"}}
+		}
 		p := newOpenAI(baseURL, "key", "", 4096, nil)
+		defer p.remove()
 		var got map[string]any
 		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 			if err := json.UnmarshalRead(r.Body, &got); err != nil {
@@ -261,8 +276,11 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 		}
 	}
 
+	hi := []message{{Role: "user", Content: "hi"}}
+
 	t.Run("strips named prompt_cache_key and remembers per model", func(t *testing.T) {
 		p := newOpenAI("http://127.0.0.1:4000/v1", "key", "", 4096, nil)
+		defer p.remove()
 		var seen []map[string]any
 		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 			var body map[string]any
@@ -275,21 +293,21 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 			}
 			return okResponse(r), nil
 		})
-		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c1"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c1", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if len(seen) != 2 || seen[1]["prompt_cache_key"] != nil || seen[1]["cache_control"] == nil {
 			t.Fatalf("expected retry without prompt_cache_key keeping cache_control: %v", seen)
 		}
 		// Second call for same model skips prompt_cache_key directly without a 400 roundtrip.
-		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c1"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c1", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if len(seen) != 3 || seen[2]["prompt_cache_key"] != nil {
 			t.Fatalf("did not remember prompt_cache_key fallback: %v", seen)
 		}
 		// Another model on the same proxy still receives prompt_cache_key.
-		if _, err := p.complete(t.Context(), completionRequest{Model: "gpt-5", chat: "c1"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "gpt-5", chat: "c1", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if len(seen) != 4 || seen[3]["prompt_cache_key"] != "c1" {
@@ -299,6 +317,7 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 
 	t.Run("strips named cache_control and stream_options in sequence", func(t *testing.T) {
 		p := newOpenAI("http://127.0.0.1:4000/v1", "key", "", 4096, nil)
+		defer p.remove()
 		attempts := 0
 		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 			attempts++
@@ -317,14 +336,14 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 			}
 			return okResponse(r), nil
 		})
-		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-haiku", chat: "c2"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-haiku", chat: "c2", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if attempts != 3 {
 			t.Fatalf("expected 3 attempts, got %d", attempts)
 		}
 		// Next call should succeed on the first try.
-		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-haiku", chat: "c2"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-haiku", chat: "c2", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if attempts != 4 {
@@ -334,6 +353,7 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 
 	t.Run("strips unknown fields on generic 422 and remembers only on success", func(t *testing.T) {
 		p := newOpenAI("http://127.0.0.1:4000/v1", "key", "", 4096, nil)
+		defer p.remove()
 		attempts := 0
 		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 			attempts++
@@ -346,13 +366,13 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 			}
 			return okResponse(r), nil
 		})
-		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c3"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c3", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if attempts != 3 {
 			t.Fatalf("expected 3 attempts (strip key, strip cache, succeed), got %d", attempts)
 		}
-		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c3"}, nil); err != nil {
+		if _, err := p.complete(t.Context(), completionRequest{Model: "claude-sonnet", chat: "c3", Messages: hi}, nil); err != nil {
 			t.Fatal(err)
 		}
 		if attempts != 4 {
@@ -362,10 +382,11 @@ func TestPromptCachingFallbackOnStrictServers(t *testing.T) {
 
 	t.Run("does not disable caching when unrelated generic 400 still fails", func(t *testing.T) {
 		p := newOpenAI("http://127.0.0.1:4000/v1", "key", "", 4096, nil)
+		defer p.remove()
 		p.client.Transport = mockTransport(func(r *http.Request) (*http.Response, error) {
 			return failResponse(r, 400, `{"error":"Unknown parameter: something_else"}`), nil
 		})
-		_, err := p.complete(t.Context(), completionRequest{Model: "gpt-5", chat: "c4"}, nil)
+		_, err := p.complete(t.Context(), completionRequest{Model: "gpt-5", chat: "c4", Messages: hi}, nil)
 		if !refused(err, 400) {
 			t.Fatalf("expected HTTP 400 statusError, got %v", err)
 		}

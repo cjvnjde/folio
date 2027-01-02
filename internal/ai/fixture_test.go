@@ -17,8 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maximhq/bifrost/core/schemas"
-
 	"folio/internal/tools"
 	"folio/internal/vault"
 )
@@ -184,14 +182,27 @@ func providerFixture(t *testing.T, handler http.HandlerFunc) (*Service, *vault.S
 }
 
 // newProvider is the client of a provider that speaks the protocol of OpenAI.
-func newProvider(cfg Settings) *openAI {
+func newProvider(cfg Settings) *bifrostProvider {
 	return newOpenAI(cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
 }
 
-func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *openAI {
-	base, err := url.Parse(strings.TrimSpace(baseURL))
-	router := err == nil && base.Hostname() == "openrouter.ai"
-	return newOpenAIWithRouter(baseURL, key, keyFile, maxOutput, dialContext, router)
+func newOpenAI(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *bifrostProvider {
+	prot := ProviderProtocolOpenAI
+	if base, err := url.Parse(strings.TrimSpace(baseURL)); err == nil && strings.EqualFold(base.Hostname(), "openrouter.ai") {
+		prot = ProviderProtocolOpenRouter
+	}
+	p, _, _ := newBifrostProvider(nil, prot, baseURL, key, keyFile, maxOutput, dialContext)
+	return p
+}
+
+func newAnthropic(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *bifrostProvider {
+	p, _, _ := newBifrostProvider(nil, ProviderProtocolAnthropic, baseURL, key, keyFile, maxOutput, dialContext)
+	return p
+}
+
+func newGemini(baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) *bifrostProvider {
+	p, _, _ := newBifrostProvider(nil, ProviderProtocolGemini, baseURL, key, keyFile, maxOutput, dialContext)
+	return p
 }
 
 // settingsFor is the configuration of a provider at this address.
@@ -370,21 +381,20 @@ type mockTransport func(*http.Request) (*http.Response, error)
 
 func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) { return m(r) }
 
-// readCompletion and readStream read an answer that is already there.
-func (p *openAI) readCompletion(r io.Reader, contentType string, to listener, _, _ func()) (completion, error) {
-	return readAnswer(r, contentType, p.maxOutput, to, openAIEvents)
+// readCompletion and readStream read an answer through Bifrost using a mock transport.
+func (p *bifrostProvider) readCompletion(r io.Reader, contentType string, to listener, _, _ func()) (completion, error) {
+	return p.readThroughBifrost(r, contentType, to)
 }
 
-func (p *anthropicProvider) readStream(ctx *schemas.BifrostContext, r io.Reader, contentType string, to listener, _ func()) (completion, error) {
-	return readAnswer(r, contentType, p.maxOutput, to, func(a *assembly) events { return anthropicEvents(a, ctx) })
+func (p *bifrostProvider) readStream(_ any, r io.Reader, contentType string, to listener, _ func()) (completion, error) {
+	return p.readThroughBifrost(r, contentType, to)
 }
 
-func (p *geminiProvider) readStream(r io.Reader, contentType string, to listener, _ func()) (completion, error) {
-	return readAnswer(r, contentType, p.maxOutput, to, geminiEvents)
-}
-
-func readAnswer(r io.Reader, contentType string, maxOutput int, to listener, protocol func(*assembly) events) (completion, error) {
-	return usualPatience.answer(context.Background(), maxOutput, to, func(context.Context) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(r)}, nil
-	}, protocol)
+func (p *bifrostProvider) readThroughBifrost(r io.Reader, contentType string, to listener) (completion, error) {
+	prev := p.client.Transport
+	p.client.Transport = mockTransport(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {contentType}}, Body: io.NopCloser(r), Request: req}, nil
+	})
+	defer func() { p.client.Transport = prev }()
+	return p.complete(context.Background(), completionRequest{Model: "m", Messages: []message{{Role: "user", Content: "hi"}}, calling: to.calling}, to.text)
 }

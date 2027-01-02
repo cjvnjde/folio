@@ -2,16 +2,25 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
+	"io"
 	"net"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
 
+	"github.com/maximhq/bifrost/core/providers/gemini"
+	providerUtils "github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
 )
+
+const anthropicAPIVersion = "2023-06-01"
 
 // ValidProviderProtocol reports whether p is empty or a supported protocol value.
 func ValidProviderProtocol(p ProviderProtocol) bool {
@@ -73,24 +82,10 @@ func resolveProtocol(raw ProviderProtocol, rawURL string) (ProviderProtocol, str
 	return chosen, cleaned
 }
 
-// newProtocolProvider constructs the hardened provider adapter for protocol and baseURL.
+// newProtocolProviderOn constructs the unified Bifrost-backed provider adapter on hub.
 // It returns the provider, the normalized endpoint URL, and the concrete protocol.
-func newProtocolProvider(protocol ProviderProtocol, baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) (provider, string, ProviderProtocol) {
-	resolved, endpoint := resolveProtocol(protocol, baseURL)
-	switch resolved {
-	case ProviderProtocolAnthropic:
-		p := newAnthropic(endpoint, key, keyFile, maxOutput, dialContext)
-		return p, p.endpoint, resolved
-	case ProviderProtocolGemini:
-		p := newGemini(endpoint, key, keyFile, maxOutput, dialContext)
-		return p, p.endpoint, resolved
-	case ProviderProtocolOpenRouter:
-		p := newOpenAIWithRouter(endpoint, key, keyFile, maxOutput, dialContext, true)
-		return p, p.endpoint, resolved
-	default:
-		p := newOpenAIWithRouter(endpoint, key, keyFile, maxOutput, dialContext, false)
-		return p, p.endpoint, ProviderProtocolOpenAI
-	}
+func newProtocolProviderOn(hub *bifrostHub, protocol ProviderProtocol, baseURL, key, keyFile string, maxOutput int, dialContext func(context.Context, string, string) (net.Conn, error)) (*bifrostProvider, string, ProviderProtocol) {
+	return newBifrostProvider(hub, protocol, baseURL, key, keyFile, maxOutput, dialContext)
 }
 
 func readKey(key, keyFile string) string {
@@ -167,8 +162,12 @@ func toBifrostMessage(m message) (schemas.ChatMessage, error) {
 	bm := schemas.ChatMessage{Role: schemas.ChatMessageRole(m.Role)}
 	switch c := m.Content.(type) {
 	case string:
-		text := c
-		bm.Content = &schemas.ChatMessageContent{ContentStr: &text}
+		if c == "" && m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			bm.Content = &schemas.ChatMessageContent{}
+		} else {
+			text := c
+			bm.Content = &schemas.ChatMessageContent{ContentStr: &text}
+		}
 	case []contentPart:
 		blocks := make([]schemas.ChatContentBlock, 0, len(c))
 		for _, part := range c {
@@ -343,6 +342,10 @@ func fromBifrostUsage(u *schemas.BifrostLLMUsage) used {
 		Written: max(0, written),
 	}
 	out.Kept = min(kept, out.Read-out.Cached)
+	if u.Cost != nil && u.Cost.TotalCost >= 0 {
+		out.Cost = u.Cost.TotalCost
+		out.Billed = true
+	}
 	return out
 }
 
@@ -430,11 +433,265 @@ func bifrostErrToError(be *schemas.BifrostError) error {
 	if be == nil {
 		return nil
 	}
-	if be.Error != nil && tooLong([]byte(be.Error.Message)) {
-		return errTooLong
+	if be.Error != nil {
+		if be.Error.Message == schemas.ErrProviderStreamTruncated || errors.Is(be.Error.Error, io.ErrUnexpectedEOF) {
+			return errCut
+		}
+		if be.Error.Message == schemas.ErrProviderRequestTimedOut || errors.Is(be.Error.Error, context.DeadlineExceeded) {
+			return errTimeout
+		}
+		if tooLong([]byte(be.Error.Message)) {
+			return errTooLong
+		}
 	}
 	if be.StatusCode != nil && *be.StatusCode >= 400 && *be.StatusCode <= 599 {
 		return statusError{code: *be.StatusCode}
 	}
 	return errProvider
+}
+
+// isClaudeModel reports whether model looks like an Anthropic Claude model ID.
+func isClaudeModel(model string) bool {
+	return strings.Contains(strings.ToLower(model), "claude")
+}
+
+// cacheKey returns a deterministic prompt_cache_key of at most 64 bytes (OpenAI's limit).
+func cacheKey(chat string) string {
+	if len(chat) <= 64 {
+		return chat
+	}
+	sum := sha256.Sum256([]byte(chat))
+	return hex.EncodeToString(sum[:])
+}
+
+func normalizeGeminiModel(model string) string {
+	return gemini.NormalizeModelName(strings.TrimPrefix(strings.TrimSpace(model), "models/"))
+}
+
+func geminiThinkingLevelsFor(lower string, thinking bool) []string {
+	if !thinking {
+		return []string{}
+	}
+	switch {
+	case strings.Contains(lower, "gemini-3-pro"):
+		return []string{"low", "high"}
+	case strings.Contains(lower, "gemini-3.1-pro"), strings.Contains(lower, "gemini-3.7-flash"), strings.Contains(lower, "gemini-4"):
+		return []string{"low", "medium", "high"}
+	case schemas.IsGemini3PlusModel(lower):
+		return []string{"minimal", "low", "medium", "high"}
+	case strings.Contains(lower, "gemini-2.5-pro"):
+		return []string{"low", "medium", "high"}
+	case strings.Contains(lower, "gemini-2.5"):
+		return []string{"none", "low", "medium", "high"}
+	default:
+		return []string{"low", "medium", "high"}
+	}
+}
+
+// restoreGeminiThoughtSignatures converts Folio's short tool call IDs plus
+// reasoning_details back into the _ts_-tagged IDs bifrost/core expects, so
+// Gemini receives thoughtSignature on replayed functionCall parts and pairs
+// tool responses with the original function name.
+func restoreGeminiThoughtSignatures(msgs []schemas.ChatMessage) {
+	rewritten := make(map[string]string)
+	for i := range msgs {
+		if msgs[i].Role == schemas.ChatMessageRoleTool && msgs[i].ChatToolMessage != nil && msgs[i].ChatToolMessage.ToolCallID != nil {
+			if joined, ok := rewritten[*msgs[i].ChatToolMessage.ToolCallID]; ok {
+				msgs[i].ChatToolMessage.ToolCallID = &joined
+			}
+			continue
+		}
+		am := msgs[i].ChatAssistantMessage
+		if am == nil || len(am.ToolCalls) == 0 {
+			continue
+		}
+		sigs := make(map[string]string)
+		for _, rd := range am.ReasoningDetails {
+			if rd.Type == schemas.BifrostReasoningDetailsTypeEncrypted && rd.ID != nil && rd.Signature != nil && *rd.Signature != "" {
+				if base, ok := strings.CutPrefix(*rd.ID, "tool_call_"); ok {
+					sigs[base] = *rd.Signature
+				}
+			}
+		}
+		for j := range am.ToolCalls {
+			tc := &am.ToolCalls[j]
+			if tc.ID == nil || strings.Contains(*tc.ID, providerUtils.ThoughtSignatureSeparator) {
+				continue
+			}
+			sigB64, ok := sigs[*tc.ID]
+			if !ok {
+				continue
+			}
+			raw, err := base64.StdEncoding.DecodeString(sigB64)
+			if err != nil || len(raw) == 0 {
+				continue
+			}
+			joined := *tc.ID + providerUtils.ThoughtSignatureSeparator + base64.RawURLEncoding.EncodeToString(raw)
+			rewritten[*tc.ID] = joined
+			tc.ID = &joined
+		}
+	}
+}
+
+func geminiUsage(u *gemini.GenerateContentResponseUsageMetadata) used {
+	return fromBifrostUsage(gemini.ConvertGeminiUsageMetadataToChatUsage(u))
+}
+
+// geminiFinishError inspects a raw Gemini response before bifrost normalizes
+// abnormal finish reasons (such as MALFORMED_FUNCTION_CALL, MALFORMED_RESPONSE,
+// UNEXPECTED_TOOL_CALL, or OTHER) into "stop".
+func geminiFinishError(resp *gemini.GenerateContentResponse) error {
+	if len(resp.Candidates) == 0 {
+		if resp.PromptFeedback != nil && resp.PromptFeedback.BlockReason != "" {
+			return errBlocked
+		}
+		return nil
+	}
+	if resp.Candidates[0] == nil {
+		return nil
+	}
+	switch resp.Candidates[0].FinishReason {
+	case "", gemini.FinishReasonUnspecified, gemini.FinishReasonStop, gemini.FinishReasonMaxTokens:
+		return nil
+	case gemini.FinishReasonSafety, gemini.FinishReasonRecitation, gemini.FinishReasonBlocklist, gemini.FinishReasonProhibitedContent, gemini.FinishReasonSPII,
+		gemini.FinishReasonImageSafety, gemini.FinishReasonImageProhibitedContent, gemini.FinishReasonImageRecitation:
+		return errBlocked
+	default:
+		return errIncomplete
+	}
+}
+
+func geminiChunkError(data []byte) error {
+	var env struct {
+		Error *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(data, &env) != nil || env.Error == nil {
+		return nil
+	}
+	if tooLong([]byte(env.Error.Message)) {
+		return errTooLong
+	}
+	if env.Error.Code >= 400 && env.Error.Code <= 599 {
+		return statusError{code: env.Error.Code}
+	}
+	return errProvider
+}
+
+type anthropicCapSupport struct {
+	Supported *bool
+}
+
+func (c *anthropicCapSupport) UnmarshalJSON(data []byte) error {
+	var b bool
+	if json.Unmarshal(data, &b) == nil {
+		c.Supported = &b
+		return nil
+	}
+	var obj struct {
+		Supported *bool `json:"supported"`
+	}
+	if err := json.Unmarshal(data, &obj); err != nil {
+		return err
+	}
+	c.Supported = obj.Supported
+	return nil
+}
+
+func (c *anthropicCapSupport) supported() bool {
+	return c != nil && c.Supported != nil && *c.Supported
+}
+
+func (c *anthropicCapSupport) unsupported() bool {
+	return c != nil && c.Supported != nil && !*c.Supported
+}
+
+func parseAnthropicThinkingLevels(raw []byte) []string {
+	var caps struct {
+		Thinking *struct {
+			Supported *bool `json:"supported"`
+			Types     *struct {
+				Disabled     *anthropicCapSupport `json:"disabled"`
+				Enabled      *anthropicCapSupport `json:"enabled"`
+				Adaptive     *anthropicCapSupport `json:"adaptive"`
+				BetweenTools *anthropicCapSupport `json:"between_tools"`
+			} `json:"types"`
+		} `json:"thinking"`
+		Effort *struct {
+			Supported *bool                `json:"supported"`
+			Low       *anthropicCapSupport `json:"low"`
+			Medium    *anthropicCapSupport `json:"medium"`
+			High      *anthropicCapSupport `json:"high"`
+			XHigh     *anthropicCapSupport `json:"xhigh"`
+			Max       *anthropicCapSupport `json:"max"`
+			Levels    []struct {
+				ID string `json:"id"`
+			} `json:"levels"`
+			Values []string `json:"values"`
+		} `json:"effort"`
+	}
+	if json.Unmarshal(raw, &caps) != nil {
+		return nil
+	}
+	if caps.Thinking != nil && caps.Thinking.Supported != nil && !*caps.Thinking.Supported {
+		return []string{}
+	}
+	canDisable := caps.Thinking == nil || caps.Thinking.Types == nil || !caps.Thinking.Types.Disabled.unsupported()
+	if caps.Effort != nil && (caps.Effort.Supported == nil || *caps.Effort.Supported) {
+		var levels []string
+		for _, pair := range []struct {
+			name string
+			cap  *anthropicCapSupport
+		}{
+			{"low", caps.Effort.Low},
+			{"medium", caps.Effort.Medium},
+			{"high", caps.Effort.High},
+			{"xhigh", caps.Effort.XHigh},
+			{"max", caps.Effort.Max},
+		} {
+			if pair.cap.supported() {
+				levels = append(levels, pair.name)
+			}
+		}
+		if len(levels) == 0 {
+			for _, v := range caps.Effort.Values {
+				if validName(v, 64) && !slices.Contains(levels, v) {
+					levels = append(levels, v)
+				}
+			}
+			for _, l := range caps.Effort.Levels {
+				if validName(l.ID, 64) && !slices.Contains(levels, l.ID) {
+					levels = append(levels, l.ID)
+				}
+			}
+		}
+		if len(levels) > 0 {
+			if canDisable && !slices.Contains(levels, "none") {
+				levels = append([]string{"none"}, levels...)
+			}
+			return levels
+		}
+	}
+	if caps.Thinking != nil && caps.Thinking.Types != nil {
+		if caps.Thinking.Types.Adaptive.supported() {
+			levels := []string{"low", "medium", "high", "max"}
+			if canDisable {
+				levels = append([]string{"none"}, levels...)
+			}
+			return levels
+		}
+		if caps.Thinking.Types.Enabled.supported() {
+			levels := []string{"low", "medium", "high"}
+			if canDisable {
+				levels = append([]string{"none"}, levels...)
+			}
+			return levels
+		}
+		if caps.Thinking.Types.Disabled.unsupported() {
+			return []string{"low", "medium", "high"}
+		}
+	}
+	return nil
 }

@@ -101,7 +101,7 @@ In **Settings → AI → Search**, you can turn paper search on or off, or add o
 
 ### Vault search and semantic indexing
 
-Notes and [PDF, Office, EPUB and Jupyter files](../organize/files-and-search.md#search) are indexed on your server with relevance ranking, so searching finds them without any AI configured. In **Settings → AI → Search**, you can optionally choose an embedding model from any configured cloud or local provider to show a **Related** section below keyword matches (loaded lazily when there are few/no matches or when you scroll to it). Bulk indexing uses provider async batch APIs (50% off) when supported and cross-file batching otherwise. Embeddings are stored only in rebuildable server state, stay independent of your chat model, and re-index in the background when switched.
+Notes and [PDF, Office, EPUB and Jupyter files](../organize/files-and-search.md#search) are indexed on your server with relevance ranking, so searching finds them without any AI configured. In **Settings → AI → Search**, you can optionally choose an embedding model from any configured cloud or local provider to show a **Related** section below keyword matches (loaded lazily when there are few/no matches or when you scroll to it). Indexing batches chunks across multiple files in each request. Embeddings are stored only in rebuildable server state, stay independent of your chat model, and re-index in the background when switched.
 
 Before the text of your vault goes to a paid service, Settings says how much it is and about what that costs. The model that you had before goes on finding notes until the new index is complete.
 

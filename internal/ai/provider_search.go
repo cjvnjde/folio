@@ -38,27 +38,30 @@ const (
 )
 
 // searches tells whether the provider supports native web search.
-func (p *openAI) searches() bool {
-	return p.router || p.nativeKind != ""
+func (p *bifrostProvider) searches() bool {
+	if p.router {
+		return true
+	}
+	return p.nativeKind != ""
 }
 
 // searchWithOptions finds public pages, honoring OpenRouter engine/mode when configured.
-func (p *openAI) searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error) {
+func (p *bifrostProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error) {
 	switch {
 	case p.router || p.nativeKind == "openrouter":
 		return p.searchOpenRouter(ctx, model, query, results, engine, mode)
+	case p.protocol == ProviderProtocolGemini || p.nativeKind == "gemini":
+		return p.searchGemini(ctx, model, query)
+	case p.protocol == ProviderProtocolAnthropic || p.nativeKind == "anthropic":
+		return p.searchAnthropic(ctx, model, query)
 	case p.nativeKind == "openai":
 		return p.searchOpenAI(ctx, model, query)
-	case p.nativeKind == "gemini":
-		return (&geminiProvider{endpoint: p.endpoint, key: p.key, client: p.client}).searchWithOptions(ctx, model, query, results, engine, mode)
-	case p.nativeKind == "anthropic":
-		return (&anthropicProvider{endpoint: p.endpoint, key: p.key, client: p.client}).searchWithOptions(ctx, model, query, results, engine, mode)
 	default:
 		return nil, used{}, errSearch
 	}
 }
 
-func (p *openAI) searchOpenRouter(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error) {
+func (p *bifrostProvider) searchOpenRouter(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	engine = cmp.Or(strings.TrimSpace(engine), defaultOpenRouterEngine)
@@ -87,11 +90,11 @@ func (p *openAI) searchOpenRouter(ctx context.Context, model ModelChoice, query 
 		[]searchTool{{"openrouter:web_search", parameters{engine, mode, min(results, mostResults), 1, "low"}}},
 		"required", 1,
 	}
-	res, err := p.post(ctx, "/chat/completions", "application/json", request)
+	res, err := p.postDirect(ctx, "/chat/completions", "application/json", request)
 	if refused(err, http.StatusBadRequest) || refused(err, http.StatusNotFound) {
 		// Not every model can be told to use a tool. Most do it when asked.
 		request.Choice = ""
-		res, err = p.post(ctx, "/chat/completions", "application/json", request)
+		res, err = p.postDirect(ctx, "/chat/completions", "application/json", request)
 	}
 	if err != nil {
 		return nil, used{}, err
@@ -135,7 +138,7 @@ func (p *openAI) searchOpenRouter(ctx context.Context, model ModelChoice, query 
 }
 
 // searchOpenAI uses OpenAI's Responses API with the built-in web_search_preview tool.
-func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
+func (p *bifrostProvider) searchOpenAI(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	type webTool struct {
@@ -152,7 +155,7 @@ func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query stri
 		Input:        query,
 		Tools:        []webTool{{Type: "web_search_preview"}},
 	}
-	res, err := p.post(ctx, "/responses", "application/json", request)
+	res, err := p.postDirect(ctx, "/responses", "application/json", request)
 	if err != nil {
 		return nil, used{}, err
 	}
@@ -190,8 +193,8 @@ func (p *openAI) searchOpenAI(ctx context.Context, model ModelChoice, query stri
 	return found, tally(answer.Usage), nil
 }
 
-// searchWithOptions uses Google's native Gemini generateContent endpoint with Google Search grounding.
-func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
+// searchGemini uses Google's native Gemini generateContent endpoint with Google Search grounding.
+func (p *bifrostProvider) searchGemini(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	rawModel := strings.TrimPrefix(model.Model, "models/")
@@ -209,7 +212,9 @@ func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoic
 	if err != nil {
 		return nil, used{}, errProvider
 	}
-	res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: endpoint, body: raw, accept: "application/json"})
+	res, err := (providerRequest{method: http.MethodPost, url: endpoint, body: raw, accept: "application/json"}).send(ctx, p.client, map[string]string{
+		"x-goog-api-key": p.key,
+	})
 	if err != nil {
 		return nil, used{}, err
 	}
@@ -244,8 +249,8 @@ func (p *geminiProvider) searchWithOptions(ctx context.Context, model ModelChoic
 	return found, geminiUsage(answer.Usage), nil
 }
 
-// searchWithOptions calls Anthropic's Messages API with the built-in web_search server tool.
-func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelChoice, query string, _ int, _, _ string) ([]tools.WebResult, used, error) {
+// searchAnthropic calls Anthropic's Messages API with the built-in web_search server tool.
+func (p *bifrostProvider) searchAnthropic(ctx context.Context, model ModelChoice, query string) ([]tools.WebResult, used, error) {
 	ctx, stop := context.WithTimeout(ctx, searchTime)
 	defer stop()
 	baseOrigin := originOfURL(p.endpoint)
@@ -263,7 +268,10 @@ func (p *anthropicProvider) searchWithOptions(ctx context.Context, model ModelCh
 	if err != nil {
 		return nil, used{}, errProvider
 	}
-	res, err := p.send(ctx, providerRequest{method: http.MethodPost, url: baseOrigin + "/v1/messages", body: raw, accept: "application/json"})
+	res, err := (providerRequest{method: http.MethodPost, url: baseOrigin + "/v1/messages", body: raw, accept: "application/json"}).send(ctx, p.client, map[string]string{
+		"x-api-key":         p.key,
+		"anthropic-version": anthropicAPIVersion,
+	})
 	if err != nil {
 		return nil, used{}, err
 	}
@@ -334,7 +342,7 @@ func (s *Service) search(ctx context.Context, w *work, in tools.WebSearch) ([]to
 		return nil, spending{}, errSearch
 	}
 	// OpenRouter caps total results at 25; avoid redundant requests past page 3.
-	if oa, isOA := prov.(*openAI); isOA && (oa.router || oa.nativeKind == "openrouter") {
+	if bp, ok := prov.(*bifrostProvider); ok && (bp.router || bp.nativeKind == "openrouter") {
 		if (in.Page-1)*tools.ResultsPerPage >= mostResults {
 			return []tools.WebResult{}, spending{}, nil
 		}
@@ -374,8 +382,8 @@ func (s *Service) searchProviderFor(cfg Config, preferred string, onlyOpenRouter
 	}
 	providers := s.activeProviders()
 	for _, p := range providers {
-		oa, ok := p.client.(*openAI)
-		if !ok || (!oa.router && oa.nativeKind != "openrouter") {
+		bp, ok := p.client.(*bifrostProvider)
+		if !ok || (!bp.router && bp.nativeKind != "openrouter") {
 			continue
 		}
 		if m := s.searchModelFor(p.info.ID, cfg, preferred); m != "" {

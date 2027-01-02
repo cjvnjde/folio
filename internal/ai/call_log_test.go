@@ -47,8 +47,8 @@ func TestCallLoggingDisabledByDefaultAndCapturesWhenEnabled(t *testing.T) {
 	if svc.CallLogsEnabled() {
 		t.Fatal("expected call logging to be disabled by default")
 	}
-	oa := svc.provider.(*openAI)
-	res, err := oa.post(t.Context(), "/chat/completions", "text/event-stream", map[string]any{"model": "gpt-test", "messages": []any{}})
+	oa := svc.provider.(*bifrostProvider)
+	res, err := oa.postDirect(t.Context(), "/chat/completions", "text/event-stream", map[string]any{"model": "gpt-test", "messages": []any{}})
 	if err != nil {
 		t.Fatalf("post failed: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestCallLoggingDisabledByDefaultAndCapturesWhenEnabled(t *testing.T) {
 		ConversationID: "conv-7",
 		DocumentID:     "doc-1",
 	})
-	res, err = oa.post(ctx, "/chat/completions", "text/event-stream", map[string]any{
+	res, err = oa.postDirect(ctx, "/chat/completions", "text/event-stream", map[string]any{
 		"model":    "gpt-test",
 		"messages": []map[string]string{{"role": "user", "content": "Say hi"}},
 	})
@@ -98,7 +98,7 @@ func TestCallLoggingDisabledByDefaultAndCapturesWhenEnabled(t *testing.T) {
 	_ = res.Body.Close()
 
 	// 4. Error response (429) is also captured.
-	_, err = oa.post(ctx, "/error", "application/json", map[string]any{"model": "gpt-err"})
+	_, err = oa.postDirect(ctx, "/error", "application/json", map[string]any{"model": "gpt-err"})
 	if err == nil {
 		t.Fatal("expected error for 429 response")
 	}
@@ -162,7 +162,7 @@ func TestCallLoggingDisabledByDefaultAndCapturesWhenEnabled(t *testing.T) {
 
 	// 6. Retention pruning.
 	svc.callLog.maxRows = 2
-	_, _ = oa.post(ctx, "/error", "application/json", map[string]any{"model": "gpt-3"})
+	_, _ = oa.postDirect(ctx, "/error", "application/json", map[string]any{"model": "gpt-3"})
 	list, err = svc.ListCallLogs(t.Context(), CallLogFilter{})
 	if err != nil || len(list.Logs) != 2 {
 		t.Fatalf("expected retention cap of 2, got len=%d err=%v", len(list.Logs), err)

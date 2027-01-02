@@ -317,11 +317,11 @@ func (s *Service) testProvider(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		client, _, _ = newProtocolProvider(in.Protocol, cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
-		s.attachProviderLogger(client, cmp.Or(hostOfURL(cleaned), "test"))
-		if oa, ok := client.(*openAI); ok {
-			oa.local = local
-		}
+		bp, _, _ := newProtocolProviderOn(s.bifrost, in.Protocol, cleaned, key, "", s.maxOutput, secrets.SafeDialer(s.localHosts))
+		defer bp.remove()
+		s.attachProviderLogger(bp, cmp.Or(hostOfURL(cleaned), "test"))
+		bp.local = local
+		client = bp
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

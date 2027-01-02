@@ -191,6 +191,7 @@ func (s *Service) reloadConnections() error {
 	var (
 		allProviders  []ProviderInfo
 		activeMap     = make(map[string]*activeProvider)
+		activeBifrost []*bifrostProvider
 		inactive      []inactiveProvider
 		envProvNames  = make(map[string]string) // lower -> original
 		allServerInfo []ServerInfo
@@ -207,7 +208,7 @@ func (s *Service) reloadConnections() error {
 	// 1. Env AI_PROVIDERS
 	for _, ep := range s.envProviders {
 		id := "env_" + strings.ToLower(ep.Name)
-		client, endpoint, resolved := newProtocolProvider(ep.Protocol, ep.URL, ep.Key, ep.KeyFile, s.maxOutput, nil)
+		client, endpoint, resolved := newProtocolProviderOn(s.bifrost, ep.Protocol, ep.URL, ep.Key, ep.KeyFile, s.maxOutput, nil)
 		s.attachProviderLogger(client, ep.Name)
 		keyPresent := readKey(ep.Key, ep.KeyFile) != ""
 		active := endpoint != "" && keyPresent && s.canManage
@@ -230,6 +231,7 @@ func (s *Service) reloadConnections() error {
 		}
 		allProviders = append(allProviders, info)
 		activeMap[id] = &activeProvider{info: info, url: cleanedURL, client: client, endpointHash: endpointHash(cleanedURL)}
+		activeBifrost = append(activeBifrost, client)
 	}
 
 	// 2. Legacy AI_BASE_URL (id = "")
@@ -250,6 +252,9 @@ func (s *Service) reloadConnections() error {
 			envProvNames[strings.ToLower(name)] = name
 			allProviders = append([]ProviderInfo{info}, allProviders...)
 			activeMap[""] = &activeProvider{info: info, url: s.legacyBase, client: s.provider, endpointHash: endpointHash(s.legacyBase)}
+			if bp, ok := s.provider.(*bifrostProvider); ok {
+				activeBifrost = append(activeBifrost, bp)
+			}
 		} else {
 			inactive = append(inactive, inactiveProvider{ProviderProblem{ID: "", Name: name, Error: missingInEnv}, endpointHash(s.legacyBase)})
 		}
@@ -317,12 +322,10 @@ func (s *Service) reloadConnections() error {
 			off(info, r.url)
 			continue
 		}
-		client, endpoint, resolved := newProtocolProvider(prot, cleaned, keyStr, "", s.maxOutput, dialer)
+		client, endpoint, resolved := newProtocolProviderOn(s.bifrost, prot, cleaned, keyStr, "", s.maxOutput, dialer)
 		s.attachProviderLogger(client, r.name)
 		info.ResolvedProtocol = resolved
-		if oa, ok := client.(*openAI); ok {
-			oa.local = local
-		}
+		client.local = local
 		if !s.canManage || endpoint == "" || (keyStr == "" && !local) {
 			info.Status = ConnectionStatusBlocked
 			info.Issue = "AI is disabled by server budget limits."
@@ -331,6 +334,7 @@ func (s *Service) reloadConnections() error {
 		}
 		allProviders = append(allProviders, info)
 		activeMap[r.id] = &activeProvider{info: info, url: cleaned, client: client, endpointHash: endpointHash(cleaned)}
+		activeBifrost = append(activeBifrost, client)
 	}
 
 	// 4. Env MCP_SERVERS
@@ -426,6 +430,8 @@ func (s *Service) reloadConnections() error {
 			}
 		}
 	}
+
+	s.bifrost.syncProviders(activeBifrost)
 
 	s.mu.Lock()
 	s.providers = activeMap

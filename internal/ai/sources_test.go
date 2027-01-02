@@ -20,7 +20,7 @@ import (
 
 // routed makes the provider of a service look like OpenRouter.
 func routed(s *Service) {
-	s.provider.(*openAI).router = true
+	s.provider.(*bifrostProvider).router = true
 	s.web.SearchElsewhere()
 	s.pause = time.Millisecond
 }

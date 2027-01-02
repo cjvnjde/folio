@@ -248,7 +248,6 @@ type CachedEmbeddingModel struct {
 type SearchIndexStatus struct {
 	Offline      vault.SearchIndexStats `json:"offline"`
 	State        string                 `json:"state"` // "idle" | "indexing" | "ready" | "paused" | "error"
-	BatchMode    bool                   `json:"batchMode,omitzero"`
 	DesiredModel string                 `json:"desiredModel,omitempty"`
 	ActiveModel  string                 `json:"activeModel,omitempty"`
 	IndexedFiles int                    `json:"indexedFiles,omitzero"`

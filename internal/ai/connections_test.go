@@ -990,8 +990,8 @@ func TestSplitModelLegacyAndSearchProviderPreference(t *testing.T) {
 			},
 		},
 		providers: map[string]*activeProvider{
-			"p_1": {info: ProviderInfo{ID: "p_1", Status: ConnectionStatusActive}, client: &openAI{router: true}},
-			"p_2": {info: ProviderInfo{ID: "p_2", Status: ConnectionStatusActive}, client: &openAI{router: true}},
+			"p_1": {info: ProviderInfo{ID: "p_1", Status: ConnectionStatusActive}, client: &bifrostProvider{router: true}},
+			"p_2": {info: ProviderInfo{ID: "p_2", Status: ConnectionStatusActive}, client: &bifrostProvider{router: true}},
 		},
 	}
 	pid, _, model, ok := s.searchProvider(s.config, "p_2::m2")

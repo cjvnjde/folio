@@ -31,6 +31,7 @@ type Service struct {
 	sheets               *sheet.Engine
 	sandbox              *sandbox.Client
 	db                   *sql.DB
+	bifrost              *bifrostHub
 	provider             provider // legacy AI_BASE_URL provider (id ""), kept directly for tests
 	legacyBase           string
 	legacyNormalized     string
@@ -153,7 +154,12 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, endpoint, _ := newProtocolProvider(ProviderProtocolAuto, cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
+	hub, err := newBifrostHub()
+	if err != nil {
+		sb.Close()
+		return nil, err
+	}
+	p, endpoint, _ := newProtocolProviderOn(hub, ProviderProtocolAuto, cfg.BaseURL, cfg.Key, cfg.KeyFile, cfg.MaxOutput, nil)
 	rawBase := ""
 	if endpoint != "" {
 		rawBase = strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
@@ -161,7 +167,7 @@ func New(cfg Settings, store *vault.Store) (*Service, error) {
 	canManage := cfg.MaxCalls > 0 && cfg.MaxOutput > 0
 	s := &Service{
 		docs: store, changed: store.Subscribe, pdfs: cfg.Web.PDFs, sheets: cfg.Sheets, sandbox: sb, attachments: cfg.Attachments, uploadLimit: cfg.UploadLimit, db: store.DB(),
-		provider: p, legacyBase: rawBase, legacyNormalized: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
+		bifrost: hub, provider: p, legacyBase: rawBase, legacyNormalized: endpoint, legacyReady: endpoint != "" && readKey(cfg.Key, cfg.KeyFile) != "",
 		maxCalls: cfg.MaxCalls, maxOutput: cfg.MaxOutput, canManage: canManage,
 		envProviders: slices.Clone(cfg.Providers), envServers: slices.Clone(cfg.Servers), envWeb: cfg.Web, localHosts: slices.Clone(cfg.LocalHosts),
 		indexer:        newSearchIndexer(),
@@ -297,6 +303,7 @@ func (s *Service) Close() {
 	}
 	s.mu.Unlock()
 	s.workers.Wait()
+	s.bifrost.Close()
 	s.sandbox.Close()
 }
 

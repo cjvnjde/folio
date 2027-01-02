@@ -122,14 +122,16 @@ func TestAProviderThatOnlySaysThatItWorks(t *testing.T) {
 	}))
 	defer server.Close()
 	p := newProvider(settingsFor(server.URL))
+	defer p.remove()
 	p.silence, p.wordless = time.Minute, 150*time.Millisecond
+	req := completionRequest{Model: "synthetic-model", Messages: []message{{Role: "user", Content: "hi"}}}
 	began := time.Now()
-	out, err := p.complete(t.Context(), completionRequest{Model: "synthetic-model"}, nil)
+	out, err := p.complete(t.Context(), req, nil)
 	// It goes on as long as it thinks, which is twice as long here.
 	if took := time.Since(began); err != errTimeout || !out.begun || took < 300*time.Millisecond {
 		t.Errorf("%v after %v, begun: %v", err, took, out.begun)
 	}
-	if out, err = p.complete(t.Context(), completionRequest{Model: "synthetic-model"}, nil); err != errTimeout || out.begun {
+	if out, err = p.complete(t.Context(), req, nil); err != errTimeout || out.begun {
 		t.Errorf("%v, begun: %v", err, out.begun)
 	}
 }

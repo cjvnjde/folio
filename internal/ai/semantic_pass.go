@@ -90,27 +90,7 @@ func (s *Service) passWhenDue(ctx context.Context, pace, rest bool) time.Duratio
 // IndexSearchNow runs one synchronous indexing pass for the configured semantic model.
 // Intended for tests and deterministic verification.
 func (s *Service) IndexSearchNow(ctx context.Context) {
-	for {
-		wait := s.runIndexPass(ctx, false, false)
-		s.indexer.mu.Lock()
-		waits := s.indexer.job != nil
-		s.indexer.mu.Unlock()
-		if !waits || !sleep(ctx, wait) {
-			return
-		}
-	}
-}
-
-// sleep answers false when ctx ends before the time is over.
-func sleep(ctx context.Context, wait time.Duration) bool {
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
+	s.runIndexPass(ctx, false, false)
 }
 
 // sooner is the earlier of two times to come back, where 0 is never.
@@ -122,8 +102,7 @@ func sooner(a, b time.Duration) time.Duration {
 }
 
 // runIndexPass brings the index up to date, and answers when to come back, or 0. With rest,
-// it leaves out the notes that somebody is still writing in. A batch job takes hours, so a
-// pass only asks how far it is, and embeds what changed meanwhile without it.
+// it leaves out the notes that somebody is still writing in.
 func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again time.Duration) {
 	idx := s.indexer
 	idx.mu.Lock()
@@ -145,9 +124,6 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 
 	failed := func(what string, err error) time.Duration {
 		idx.fail(ctx, what+": "+err.Error())
-		if _, ended := errors.AsType[endedBatchError](err); ended {
-			s.pauseAfterError(ctx)
-		}
 		return sooner(again, idx.retryIn(err))
 	}
 
@@ -156,129 +132,79 @@ func (s *Service) runIndexPass(parent context.Context, pace, rest bool) (again t
 		idx.fail(ctx, errEmbedder.Error())
 		return 0
 	}
-	batches := batchesOf(prov)
 
-	for {
-		// A job that was running before a restart goes on as well.
-		var job *batchJob
-		if batches != nil {
-			if job, err = s.checkBatchJob(ctx, model, batches); err != nil {
-				return failed("Batch embedding failed", err)
-			}
-		}
-
-		files := s.filesToIndex()
-		stored, err := s.storedVersions(ctx, model)
-		if err != nil {
-			idx.fail(ctx, "Could not read the stored embeddings.")
-			return again
-		}
-		s.forgetGone(ctx, model, files, stored)
-		plan := idx.plan(files, stored, job, rest)
-		again = plan.again
-
-		var docs []preparedDoc
-		if len(plan.todo) > 0 {
-			idx.report(ctx, func() {
-				idx.due()
-				idx.batchMode = job != nil
-				idx.indexedFiles = plan.done
-				idx.totalFiles = len(files)
-			})
-			// Whole files can go into a batch job. Of the others only some chunks changed.
-			whole, chunks := []preparedDoc(nil), 0
-			for _, f := range plan.todo {
-				if ctx.Err() != nil {
-					return again
-				}
-				d, ok := s.prepareFile(ctx, model, f)
-				switch {
-				case !ok:
-				case len(d.chunks) == 0:
-					_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, d.id)
-					idx.leave(ctx, &idx.empty, d)
-					plan.done++
-				case d.missing() == len(d.chunks) && !plan.alone[d.id]:
-					whole = append(whole, d)
-					chunks += len(d.chunks)
-				default:
-					docs = append(docs, d)
-				}
-			}
-			switch {
-			case batches == nil || !idx.bulk(len(whole), chunks):
-				docs = append(whole, docs...)
-			case job != nil:
-				// So much waits for the next job, which costs half.
-				idx.report(ctx, func() {
-					for _, d := range whole {
-						job.waiting[d.id] = d.version
-					}
-				})
-			default:
-				err := s.startBatchJob(ctx, model, rawModel, batches, whole)
-				if err == nil {
-					continue
-				}
-				if !refusesBatches(err) {
-					return failed("Batch embedding failed", err)
-				}
-				docs = append(whole, docs...)
-			}
-		}
-
-		// Fast cross-file synchronous batching for incremental edits, local models,
-		// providers without an async Batch API, and for what a batch did not embed.
-		if len(docs) > 0 {
-			if err := s.runSyncBatchPass(ctx, model, rawModel, prov, docs, plan.done, pace); err != nil {
-				return failed("Embedding failed", err)
-			}
-		}
-
-		idx.report(ctx, func() {
-			idx.batchMode = job != nil
-			idx.totalFiles = len(files)
-			idx.lastError = ""
-			idx.failures, idx.retryAt = 0, time.Time{}
-			if job != nil {
-				idx.state = "indexing"
-				idx.indexedFiles = plan.done + len(docs)
-				again = sooner(again, job.askEvery(idx.batchPollInterval))
-				return
-			}
-			idx.state = "ready"
-			idx.indexedFiles = len(files) - plan.resting
-			if idx.activeModel != model {
-				_, _ = s.db.Exec(`INSERT OR IGNORE INTO ai_search_models(model_key) VALUES (?)`, model)
-				s.activate(model)
-			}
-		})
+	files := s.filesToIndex()
+	stored, err := s.storedVersions(ctx, model)
+	if err != nil {
+		idx.fail(ctx, "Could not read the stored embeddings.")
 		return again
 	}
+	s.forgetGone(ctx, model, files, stored)
+	plan := idx.plan(files, stored, rest)
+	again = plan.again
+
+	var docs []preparedDoc
+	if len(plan.todo) > 0 {
+		idx.report(ctx, func() {
+			idx.due()
+			idx.indexedFiles = plan.done
+			idx.totalFiles = len(files)
+		})
+		for _, f := range plan.todo {
+			if ctx.Err() != nil {
+				return again
+			}
+			d, ok := s.prepareFile(ctx, model, f)
+			switch {
+			case !ok:
+			case len(d.chunks) == 0:
+				_, _ = s.db.ExecContext(ctx, `DELETE FROM ai_search_embeddings WHERE model_key=? AND entry_id=?`, model, d.id)
+				idx.leave(ctx, &idx.empty, d)
+				plan.done++
+			default:
+				docs = append(docs, d)
+			}
+		}
+	}
+
+	if len(docs) > 0 {
+		if err := s.runSyncBatchPass(ctx, model, rawModel, prov, docs, plan.done, pace); err != nil {
+			return failed("Embedding failed", err)
+		}
+	}
+
+	idx.report(ctx, func() {
+		idx.totalFiles = len(files)
+		idx.lastError = ""
+		idx.failures, idx.retryAt = 0, time.Time{}
+		idx.state = "ready"
+		idx.indexedFiles = len(files) - plan.resting
+		if idx.activeModel != model {
+			_, _ = s.db.Exec(`INSERT OR IGNORE INTO ai_search_models(model_key) VALUES (?)`, model)
+			s.activate(model)
+		}
+	})
+	return again
 }
 
 // indexPlan says what a pass does.
 type indexPlan struct {
 	todo    []indexFile
-	alone   map[string]bool // of these, the files that don't go into a batch job
-	done    int             // files that are up to date, or seem so in the batch job
-	resting int             // notes that somebody is still writing in
-	again   time.Duration   // when the first of them is due
+	done    int           // files that are up to date
+	resting int           // notes that somebody is still writing in
+	again   time.Duration // when the first of them is due
 }
 
-func (idx *searchIndexer) plan(files []indexFile, stored map[string]string, job *batchJob, rest bool) indexPlan {
+func (idx *searchIndexer) plan(files []indexFile, stored map[string]string, rest bool) indexPlan {
 	idx.mu.Lock()
 	defer idx.mu.Unlock()
-	plan := indexPlan{alone: make(map[string]bool)}
+	var plan indexPlan
 	since := idx.resting
 	idx.resting = make(map[string]time.Time)
 	now := time.Now()
 	for _, f := range files {
 		if stored[f.id] == f.version || idx.empty[f.id] == f.version {
 			plan.done++
-			continue
-		}
-		if job != nil && (job.files[f.id] == f.version || job.waiting[f.id] == f.version) {
 			continue
 		}
 		if rest && !f.document {
@@ -294,19 +220,8 @@ func (idx *searchIndexer) plan(files []indexFile, stored map[string]string, job 
 			}
 		}
 		plan.todo = append(plan.todo, f)
-		plan.alone[f.id] = idx.alone[f.id] == f.version
-	}
-	if job != nil {
-		plan.done += job.done
 	}
 	return plan
-}
-
-// bulk tells whether so much goes into a batch job, which costs half and takes longer.
-func (idx *searchIndexer) bulk(files, chunks int) bool {
-	idx.mu.Lock()
-	defer idx.mu.Unlock()
-	return files >= idx.asyncMinFiles && chunks >= idx.asyncMinChunks
 }
 
 // leave notes the version of a file in one of the maps of the indexer.
@@ -352,7 +267,7 @@ func (s *Service) runSyncBatchPass(
 	maxChunks := syncBatchMaxChunksRemote
 	maxRunes := syncBatchMaxRunesRemote
 	batchDelay := 20 * time.Millisecond
-	if oa, ok := prov.(*openAI); ok && oa.local {
+	if bp, ok := prov.(*bifrostProvider); ok && bp.local {
 		maxChunks = syncBatchMaxChunksLocal
 		maxRunes = syncBatchMaxRunesLocal
 		batchDelay = 120 * time.Millisecond
@@ -565,17 +480,6 @@ func (s *Service) keepParts(ctx context.Context, model string, d preparedDoc, ch
 		}
 	}
 	return tx.Commit()
-}
-
-// pauseAfterError leaves the error on the screen, and indexes no more until the owner
-// tries again.
-func (s *Service) pauseAfterError(ctx context.Context) {
-	s.saving.Lock()
-	defer s.saving.Unlock()
-	s.indexer.report(ctx, func() {
-		s.indexer.paused = true
-		_ = s.savePause(true)
-	})
 }
 
 // isTransient tells whether the same request can work later, without the owner.

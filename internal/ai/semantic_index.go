@@ -26,13 +26,7 @@ CREATE TABLE IF NOT EXISTS ai_search_embeddings (
  PRIMARY KEY (model_key, entry_id, chunk_idx)
 );
 CREATE INDEX IF NOT EXISTS ai_search_embeddings_model ON ai_search_embeddings(model_key);
-CREATE TABLE IF NOT EXISTS ai_search_batch_jobs (
- model_key TEXT PRIMARY KEY,
- job_id TEXT NOT NULL,
- input_file TEXT NOT NULL DEFAULT '',
- manifest BLOB NOT NULL,
- created_at INTEGER NOT NULL
-);
+DROP TABLE IF EXISTS ai_search_batch_jobs;
 CREATE TABLE IF NOT EXISTS ai_search_models (
  model_key TEXT PRIMARY KEY
 );
@@ -71,9 +65,6 @@ const (
 	syncBatchMaxRunesRemote  = 48_000
 	syncBatchMaxChunksLocal  = 16
 	syncBatchMaxRunesLocal   = 16_000
-	defaultAsyncMinChunks    = 64
-	defaultAsyncMinFiles     = 2
-	defaultBatchPollInterval = 5 * time.Second
 	semanticMinCosine        = 0.28
 	semanticMaxHits          = 30
 	queryCacheCap            = 64
@@ -101,27 +92,18 @@ type pdfIndexWatcher interface {
 var errEmbedder = errors.New("Selected embedding provider is unavailable.")
 
 type searchIndexer struct {
-	mu                sync.Mutex
-	desiredModel      string
-	activeModel       string
-	state             string // "idle" | "indexing" | "ready" | "paused" | "error"
-	batchMode         bool
-	paused            bool      // until the owner goes on or picks a model, also after a restart
-	failures          int       // in a row, of those that can pass by themselves
-	retryAt           time.Time // when the provider can be asked again after such an error
-	indexedFiles      int
-	totalFiles        int
-	lastError         string
-	cancelRun         context.CancelFunc
-	wake              chan struct{}
-	asyncMinChunks    int
-	asyncMinFiles     int
-	batchPollInterval time.Duration
-	// job is the batch job that the provider works on.
-	job *batchJob
-	// alone has the versions of the files that a batch job failed with. They are sent
-	// without one.
-	alone map[string]string
+	mu           sync.Mutex
+	desiredModel string
+	activeModel  string
+	state        string // "idle" | "indexing" | "ready" | "paused" | "error"
+	paused       bool   // until the owner goes on or picks a model, also after a restart
+	failures     int    // in a row, of those that can pass by themselves
+	retryAt      time.Time
+	indexedFiles int
+	totalFiles   int
+	lastError    string
+	cancelRun    context.CancelFunc
+	wake         chan struct{}
 	// empty has the versions of the files without any text, which have no vectors.
 	empty map[string]string
 	// resting has the changed notes that wait until nobody writes in them, since when.
@@ -134,11 +116,8 @@ type searchIndexer struct {
 
 func newSearchIndexer() *searchIndexer {
 	return &searchIndexer{
-		state:             "idle",
-		wake:              make(chan struct{}, 1),
-		asyncMinChunks:    defaultAsyncMinChunks,
-		asyncMinFiles:     defaultAsyncMinFiles,
-		batchPollInterval: defaultBatchPollInterval,
+		state: "idle",
+		wake:  make(chan struct{}, 1),
 	}
 }
 
@@ -153,7 +132,6 @@ func (idx *searchIndexer) notify() {
 // owner's click shows it already. The caller holds idx.mu, and wakes the indexer after.
 func (idx *searchIndexer) due() {
 	idx.state = "indexing"
-	idx.batchMode = false
 	idx.indexedFiles = 0
 	idx.totalFiles = 0
 	idx.lastError = ""
@@ -172,7 +150,6 @@ func (idx *searchIndexer) report(ctx context.Context, set func()) {
 func (idx *searchIndexer) fail(ctx context.Context, message string) {
 	idx.report(ctx, func() {
 		idx.state = "error"
-		idx.batchMode = false
 		idx.lastError = message
 	})
 }
@@ -213,15 +190,11 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 		}
 		s.activate("")
 		idx.state = "idle"
-		idx.batchMode = false
 		idx.paused = false
 		idx.indexedFiles = 0
 		idx.totalFiles = 0
 		idx.lastError = ""
 		idx.mu.Unlock()
-		if prevDesired != "" {
-			s.discardBatchJob(prevDesired, true)
-		}
 		return
 	}
 	if !changed {
@@ -230,7 +203,7 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 	}
 	idx.paused = paused
 	idx.failures, idx.retryAt = 0, time.Time{}
-	idx.alone, idx.empty = nil, nil
+	idx.empty = nil
 	if idx.cancelRun != nil {
 		idx.cancelRun()
 		idx.cancelRun = nil
@@ -247,9 +220,6 @@ func (s *Service) setDesiredEmbeddingModel(model string, paused bool) {
 	idx.qMu.Lock()
 	idx.queryError = nil
 	idx.qMu.Unlock()
-	if prevDesired != "" {
-		s.discardBatchJob(prevDesired, true)
-	}
 	if !paused {
 		idx.notify()
 	}
@@ -295,12 +265,10 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) error {
 		idx.mu.Unlock()
 		return nil
 	}
-	idx.alone = nil
 	idx.due()
 	idx.mu.Unlock()
 	defer idx.notify()
 	if force {
-		s.discardBatchJob(model, true)
 		if _, err := s.db.ExecContext(ctx, `UPDATE ai_search_embeddings SET content_hash='' WHERE model_key=?`, model); err != nil {
 			return err
 		}
@@ -308,9 +276,8 @@ func (s *Service) ReindexSearch(ctx context.Context, force bool) error {
 	return s.savePause(false)
 }
 
-// CancelSearchReindex stops any in-progress background embedding pass, cancels
-// any remote async batch job, and pauses automatic indexing until the owner
-// explicitly re-indexes or picks a new model.
+// CancelSearchReindex stops any in-progress background embedding pass and pauses
+// automatic indexing until the owner explicitly re-indexes or picks a new model.
 func (s *Service) CancelSearchReindex() error {
 	s.saving.Lock()
 	defer s.saving.Unlock()
@@ -327,7 +294,6 @@ func (s *Service) CancelSearchReindex() error {
 	}
 	idx.pause()
 	idx.mu.Unlock()
-	s.discardBatchJob(model, true)
 	return s.savePause(true)
 }
 
@@ -335,7 +301,6 @@ func (s *Service) CancelSearchReindex() error {
 func (idx *searchIndexer) pause() {
 	idx.paused = true
 	idx.state = "paused"
-	idx.batchMode = false
 	idx.lastError = ""
 }
 
@@ -367,11 +332,9 @@ func (s *Service) ClearSearchIndex(ctx context.Context, modelKey string) error {
 	}
 
 	if modelKey == "" {
-		s.discardAllBatchJobs(true)
 		_, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_models; DELETE FROM ai_search_embeddings`)
 		return err
 	}
-	s.discardBatchJob(modelKey, true)
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM ai_search_models WHERE model_key=?`, modelKey); err != nil {
 		return err
 	}
@@ -391,7 +354,6 @@ func (s *Service) SearchIndexStatus() SearchIndexStatus {
 	status := SearchIndexStatus{
 		Offline:      offline,
 		State:        idx.state,
-		BatchMode:    idx.batchMode,
 		DesiredModel: idx.desiredModel,
 		ActiveModel:  idx.activeModel,
 		IndexedFiles: idx.indexedFiles,

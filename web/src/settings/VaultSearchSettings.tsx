@@ -278,7 +278,7 @@ export function VaultSearchSettings({
               </div>
               <div className="search-progress-meta">
                 <span>
-                  {index.batchMode ? 'Batch indexing (50% off)' : 'Indexing'}
+                  Indexing
                   {totalFiles > 0 ? ` · ${indexedFiles} / ${totalFiles} files` : '…'}
                   {index.activeModel && index.activeModel !== index.desiredModel
                     ? ' · previous index active'

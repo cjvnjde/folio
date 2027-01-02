@@ -1,12 +1,10 @@
 package ai
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -402,110 +400,27 @@ func TestNativeProviderSearchAdapters(t *testing.T) {
 	}
 }
 
-func TestOpenAIAsyncBatchIndexingAndResume(t *testing.T) {
-	var uploads, batchesCreated, polls, downloads, syncCalls atomic.Int32
-	var uploadedLines []string
-	var failBatchWith404 atomic.Bool
-
+func TestOpenAISyncEmbeddingIndexing(t *testing.T) {
+	var syncCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/files":
-			if failBatchWith404.Load() {
-				w.WriteHeader(http.StatusNotFound)
-				return
-			}
-			uploads.Add(1)
-			if err := r.ParseMultipartForm(4 << 20); err != nil {
-				t.Errorf("parse multipart: %v", err)
-				w.WriteHeader(400)
-				return
-			}
-			if got := r.FormValue("purpose"); got != "batch" {
-				t.Errorf("purpose = %q, want batch", got)
-			}
-			f, _, err := r.FormFile("file")
-			if err != nil {
-				t.Errorf("missing file part: %v", err)
-				w.WriteHeader(400)
-				return
-			}
-			defer f.Close()
-			uploadedLines = nil
-			sc := bufio.NewScanner(f)
-			for sc.Scan() {
-				if line := strings.TrimSpace(sc.Text()); line != "" {
-					uploadedLines = append(uploadedLines, line)
-				}
-			}
-			fmt.Fprint(w, `{"id":"file_in_1"}`)
-
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/batches":
-			batchesCreated.Add(1)
-			var req struct {
-				InputFileID      string `json:"input_file_id"`
-				Endpoint         string `json:"endpoint"`
-				CompletionWindow string `json:"completion_window"`
-			}
-			_ = json.UnmarshalRead(r.Body, &req)
-			if req.InputFileID != "file_in_1" || req.Endpoint != "/v1/embeddings" || req.CompletionWindow != "24h" {
-				t.Errorf("unexpected batch create req: %+v", req)
-			}
-			fmt.Fprint(w, `{"id":"batch_1","status":"validating"}`)
-
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/batches/batch_1":
-			n := polls.Add(1)
-			if n == 1 {
-				fmt.Fprintf(w, `{"id":"batch_1","status":"in_progress","request_counts":{"total":%d,"completed":1,"failed":0}}`, len(uploadedLines))
-				return
-			}
-			fmt.Fprintf(w, `{"id":"batch_1","status":"completed","output_file_id":"file_out_1","request_counts":{"total":%d,"completed":%d,"failed":0}}`, len(uploadedLines), len(uploadedLines))
-
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/files/file_out_1/content":
-			downloads.Add(1)
-			for i, raw := range uploadedLines {
-				var item struct {
-					CustomID string `json:"custom_id"`
-					Body     struct {
-						Input string `json:"input"`
-					} `json:"body"`
-				}
-				_ = json.Unmarshal([]byte(raw), &item)
-				vec := []float32{0, 1, 0}
-				if strings.Contains(strings.ToLower(item.Body.Input), "attention") {
-					vec = []float32{1, 0, 0}
-				}
-				outLine, _ := json.Marshal(map[string]any{
-					"custom_id": item.CustomID,
-					"response": map[string]any{
-						"status_code": 200,
-						"body": map[string]any{
-							"data": []map[string]any{{"index": i, "embedding": vec}},
-						},
-					},
-				})
-				w.Write(outLine)
-				w.Write([]byte("\n"))
-			}
-
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/embeddings":
-			syncCalls.Add(1)
-			var req struct {
-				Input []string `json:"input"`
-			}
-			_ = json.UnmarshalRead(r.Body, &req)
-			data := make([]map[string]any, len(req.Input))
-			for i, text := range req.Input {
-				vec := []float32{0, 1, 0}
-				if strings.Contains(strings.ToLower(text), "attention") {
-					vec = []float32{1, 0, 0}
-				}
-				data[i] = map[string]any{"index": i, "embedding": vec}
-			}
-			_ = json.MarshalWrite(w, map[string]any{"data": data})
-
-		default:
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/embeddings" {
 			w.WriteHeader(404)
+			return
 		}
+		syncCalls.Add(1)
+		var req struct {
+			Input []string `json:"input"`
+		}
+		_ = json.UnmarshalRead(r.Body, &req)
+		data := make([]map[string]any, len(req.Input))
+		for i, text := range req.Input {
+			vec := []float32{0, 1, 0}
+			if strings.Contains(strings.ToLower(text), "attention") {
+				vec = []float32{1, 0, 0}
+			}
+			data[i] = map[string]any{"index": i, "embedding": vec}
+		}
+		_ = json.MarshalWrite(w, map[string]any{"data": data})
 	}))
 	defer srv.Close()
 
@@ -537,49 +452,20 @@ func TestOpenAIAsyncBatchIndexingAndResume(t *testing.T) {
 	svc.mu.Lock()
 	svc.providers["p_oa"] = &activeProvider{info: ProviderInfo{ID: "p_oa", Name: "openai", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
 	svc.mu.Unlock()
-	svc.indexer.asyncMinChunks = 2
-	svc.indexer.batchPollInterval = 5 * time.Millisecond
 	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 
 	svc.IndexSearchNow(t.Context())
-	if uploads.Load() != 1 || batchesCreated.Load() != 1 || downloads.Load() != 1 || syncCalls.Load() != 0 {
-		t.Fatalf("expected async batch path, got uploads=%d batches=%d downloads=%d sync=%d",
-			uploads.Load(), batchesCreated.Load(), downloads.Load(), syncCalls.Load())
+	if syncCalls.Load() != 1 {
+		t.Fatalf("expected 1 cross-file sync embedding call, got %d", syncCalls.Load())
 	}
 	if hits, err := svc.SemanticSearch(t.Context(), "attention", ""); err != nil || len(hits) != 1 || hits[0].ID != "n1" {
 		t.Fatalf("expected semantic hit for n1, got %+v", hits)
 	}
-
-	// Verify server-restart resume: seed a pending job row and confirm IndexSearchNow polls
-	// it to completion without submitting a duplicate batch.
-	beforeBatches := batchesCreated.Load()
-	polls.Store(1) // next poll returns completed immediately
-	manifest := []batchChunkMeta{{EntryID: "n1", ContentHash: "h-resume", ChunkIdx: 0, Excerpt: "resumed"}}
-	if err := svc.persistBatchJob(t.Context(), "p_oa::text-embedding-3-small", batchEmbedJob{ID: "batch_1", InputFile: "file_in_1"}, manifest); err != nil {
-		t.Fatal(err)
-	}
-	// Shrink uploadedLines to 1 item for the resumed job.
-	uploadedLines = uploadedLines[:1]
-	svc.IndexSearchNow(t.Context())
-	if batchesCreated.Load() != beforeBatches {
-		t.Fatalf("resume should not create a new batch, grew %d -> %d", beforeBatches, batchesCreated.Load())
-	}
-
-	// Verify fallback to sync cross-file batching when /v1/files returns 404.
-	failBatchWith404.Store(true)
-	_, _ = svc.db.Exec(`DELETE FROM ai_search_embeddings`)
-	syncBefore := syncCalls.Load()
-	svc.IndexSearchNow(t.Context())
-	if syncCalls.Load() != syncBefore+1 {
-		t.Fatalf("expected fallback to 1 cross-file sync batch call, got %d new sync calls", syncCalls.Load()-syncBefore)
-	}
 }
 
-func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
-	var asyncStarts, asyncPolls, fileDownloads, syncCalls atomic.Int32
+func TestGeminiEmbeddingTaskType(t *testing.T) {
+	var syncCalls atomic.Int32
 	var gotDocTaskType, gotQueryTaskType string
-	var gotTexts []string
-	var useFileOutput atomic.Bool
 
 	vecFor := func(text string) []float32 {
 		if strings.Contains(strings.ToLower(text), "telescope") {
@@ -589,91 +475,62 @@ func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, ":asyncBatchEmbedContent"):
-			asyncStarts.Add(1)
+		if r.Method != http.MethodPost || (!strings.HasSuffix(r.URL.Path, ":batchEmbedContents") && !strings.HasSuffix(r.URL.Path, ":embedContent")) {
+			w.WriteHeader(404)
+			return
+		}
+		syncCalls.Add(1)
+		if strings.HasSuffix(r.URL.Path, ":embedContent") {
 			var req struct {
-				Batch struct {
-					InputConfig struct {
-						Requests struct {
-							Requests []struct {
-								Request struct {
-									TaskType string `json:"taskType"`
-									Content  struct {
-										Parts []struct {
-											Text string `json:"text"`
-										} `json:"parts"`
-									} `json:"content"`
-								} `json:"request"`
-							} `json:"requests"`
-						} `json:"requests"`
-					} `json:"inputConfig"`
-				} `json:"batch"`
-			}
-			body, _ := io.ReadAll(r.Body)
-			if err := json.Unmarshal(body, &req); err != nil {
-				t.Errorf("unmarshal gemini batch req: %v", err)
-			}
-			gotTexts = nil
-			for i, item := range req.Batch.InputConfig.Requests.Requests {
-				if i == 0 {
-					gotDocTaskType = item.Request.TaskType
-				}
-				if len(item.Request.Content.Parts) > 0 {
-					gotTexts = append(gotTexts, item.Request.Content.Parts[0].Text)
-				}
-			}
-			fmt.Fprint(w, `{"name":"batches/gem_1","done":false,"metadata":{"state":"BATCH_STATE_PENDING"}}`)
-
-		case r.Method == http.MethodGet && r.URL.Path == "/v1beta/batches/gem_1":
-			n := asyncPolls.Add(1)
-			if n == 1 {
-				fmt.Fprint(w, `{"name":"batches/gem_1","done":false,"metadata":{"state":"BATCH_STATE_RUNNING"}}`)
-				return
-			}
-			if useFileOutput.Load() {
-				fmt.Fprint(w, `{"name":"batches/gem_1","done":true,"metadata":{"state":"BATCH_STATE_SUCCEEDED"},"response":{"responsesFile":"files/gem_out_1"}}`)
-				return
-			}
-			inlined := make([]map[string]any, len(gotTexts))
-			for i, text := range gotTexts {
-				inlined[i] = map[string]any{
-					"response": map[string]any{"embedding": map[string]any{"values": vecFor(text)}},
-				}
-			}
-			_ = json.MarshalWrite(w, map[string]any{
-				"name":     "batches/gem_1",
-				"done":     true,
-				"metadata": map[string]any{"state": "BATCH_STATE_SUCCEEDED"},
-				"response": map[string]any{"inlinedResponses": map[string]any{"inlinedResponses": inlined}},
-			})
-
-		case r.Method == http.MethodGet && r.URL.Path == "/v1beta/files/gem_out_1":
-			fileDownloads.Add(1)
-			for _, text := range gotTexts {
-				line, _ := json.Marshal(map[string]any{
-					"response": map[string]any{"embedding": map[string]any{"values": vecFor(text)}},
-				})
-				w.Write(line)
-				w.Write([]byte("\n"))
-			}
-
-		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, ":batchEmbedContents"):
-			syncCalls.Add(1)
-			var req struct {
-				Requests []struct {
-					TaskType string `json:"taskType"`
-				} `json:"requests"`
+				TaskType string `json:"taskType"`
+				Content  struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
 			}
 			_ = json.UnmarshalRead(r.Body, &req)
-			if len(req.Requests) > 0 {
-				gotQueryTaskType = req.Requests[0].TaskType
+			if req.TaskType == "RETRIEVAL_QUERY" {
+				gotQueryTaskType = req.TaskType
+				fmt.Fprint(w, `{"embedding":{"values":[1,0,0]}}`)
+				return
 			}
-			fmt.Fprint(w, `{"embeddings":[{"values":[1,0,0]}]}`)
-
-		default:
-			w.WriteHeader(404)
+			gotDocTaskType = req.TaskType
+			txt := ""
+			if len(req.Content.Parts) > 0 {
+				txt = req.Content.Parts[0].Text
+			}
+			_ = json.MarshalWrite(w, map[string]any{"embedding": map[string]any{"values": vecFor(txt)}})
+			return
 		}
+		var req struct {
+			Requests []struct {
+				TaskType string `json:"taskType"`
+				Content  struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"requests"`
+		}
+		_ = json.UnmarshalRead(r.Body, &req)
+		embs := make([]map[string]any, len(req.Requests))
+		for i, item := range req.Requests {
+			if item.TaskType == "RETRIEVAL_QUERY" {
+				gotQueryTaskType = item.TaskType
+				embs[i] = map[string]any{"values": []float32{1, 0, 0}}
+				continue
+			}
+			if i == 0 {
+				gotDocTaskType = item.TaskType
+			}
+			txt := ""
+			if len(item.Content.Parts) > 0 {
+				txt = item.Content.Parts[0].Text
+			}
+			embs[i] = map[string]any{"values": vecFor(txt)}
+		}
+		_ = json.MarshalWrite(w, map[string]any{"embeddings": embs})
 	}))
 	defer srv.Close()
 
@@ -703,14 +560,11 @@ func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
 	svc.mu.Lock()
 	svc.providers["p_gm"] = &activeProvider{info: ProviderInfo{ID: "p_gm", Name: "gemini", Status: ConnectionStatusActive}, url: srv.URL + "/v1beta", client: gem}
 	svc.mu.Unlock()
-	svc.indexer.asyncMinChunks = 2
-	svc.indexer.batchPollInterval = 5 * time.Millisecond
 	svc.setDesiredEmbeddingModel("p_gm::gemini-embedding-001", false)
 
-	// 1. Inline responses mode
 	svc.IndexSearchNow(t.Context())
-	if asyncStarts.Load() != 1 || gotDocTaskType != "RETRIEVAL_DOCUMENT" {
-		t.Fatalf("expected Gemini async batch with RETRIEVAL_DOCUMENT, starts=%d taskType=%q", asyncStarts.Load(), gotDocTaskType)
+	if gotDocTaskType != "RETRIEVAL_DOCUMENT" {
+		t.Fatalf("expected Gemini sync embedding with RETRIEVAL_DOCUMENT, got taskType=%q", gotDocTaskType)
 	}
 	if hits, err := svc.SemanticSearch(t.Context(), "astronomy", ""); err != nil || len(hits) != 1 || hits[0].ID != "g1" {
 		t.Fatalf("expected g1 semantic hit, got %+v", hits)
@@ -718,55 +572,25 @@ func TestGeminiAsyncBatchAndTaskType(t *testing.T) {
 	if gotQueryTaskType != "RETRIEVAL_QUERY" {
 		t.Fatalf("expected RETRIEVAL_QUERY for search query, got %q", gotQueryTaskType)
 	}
-
-	// 2. File output mode (responsesFile download)
-	useFileOutput.Store(true)
-	asyncPolls.Store(0)
-	_, _ = svc.db.Exec(`DELETE FROM ai_search_embeddings`)
-	svc.IndexSearchNow(t.Context())
-	if fileDownloads.Load() != 1 {
-		t.Fatalf("expected 1 responsesFile download, got %d", fileDownloads.Load())
-	}
 }
 
-func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
-	var batchesCreated, downloads, syncCalls atomic.Int32
-	var failDownload atomic.Bool
-	failDownload.Store(true)
-
+func TestCancelPausesIndexing(t *testing.T) {
+	var syncCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/files":
-			fmt.Fprint(w, `{"id":"file_in_1"}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/batches":
-			batchesCreated.Add(1)
-			fmt.Fprint(w, `{"id":"batch_broken","status":"in_progress"}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/batches/batch_broken":
-			fmt.Fprint(w, `{"id":"batch_broken","status":"completed","output_file_id":"file_out_broken","request_counts":{"total":2,"completed":2,"failed":0}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/v1/files/file_out_broken/content":
-			downloads.Add(1)
-			if failDownload.Load() {
-				w.WriteHeader(http.StatusNotFound)
-				return
-			}
-			fmt.Fprint(w, "{\"custom_id\":\"c-0\",\"response\":{\"status_code\":200,\"body\":{\"data\":[{\"index\":0,\"embedding\":[1,0,0]}]}}}\n")
-			fmt.Fprint(w, "{\"custom_id\":\"c-1\",\"response\":{\"status_code\":200,\"body\":{\"data\":[{\"index\":0,\"embedding\":[0,1,0]}]}}}\n")
-		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/cancel"):
-			fmt.Fprint(w, `{"id":"batch_broken","status":"cancelling"}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/v1/embeddings":
-			syncCalls.Add(1)
-			var req struct {
-				Input []string `json:"input"`
-			}
-			_ = json.UnmarshalRead(r.Body, &req)
-			data := make([]map[string]any, len(req.Input))
-			for i := range req.Input {
-				data[i] = map[string]any{"index": i, "embedding": []float32{1, 0, 0}}
-			}
-			_ = json.MarshalWrite(w, map[string]any{"data": data})
-		default:
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/embeddings" {
 			w.WriteHeader(404)
+			return
 		}
+		syncCalls.Add(1)
+		var req struct {
+			Input []string `json:"input"`
+		}
+		_ = json.UnmarshalRead(r.Body, &req)
+		data := make([]map[string]any, len(req.Input))
+		for i := range req.Input {
+			data[i] = map[string]any{"index": i, "embedding": []float32{1, 0, 0}}
+		}
+		_ = json.MarshalWrite(w, map[string]any{"data": data})
 	}))
 	defer srv.Close()
 
@@ -796,38 +620,16 @@ func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
 	svc.mu.Lock()
 	svc.providers["p_oa"] = &activeProvider{info: ProviderInfo{ID: "p_oa", Name: "openai", Status: ConnectionStatusActive}, url: srv.URL + "/v1", client: oa}
 	svc.mu.Unlock()
-	svc.indexer.asyncMinChunks = 2
-	svc.indexer.batchPollInterval = 2 * time.Millisecond
 	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 
-	// Part 1: A finished batch whose output file cannot be downloaded (404) must be
-	// cleared from ai_search_batch_jobs instead of wedging indexing forever.
-	svc.IndexSearchNow(t.Context())
-	if svc.SearchIndexStatus().State != "error" {
-		t.Fatalf("expected error state after 404 batch download, got %+v", svc.SearchIndexStatus())
-	}
-	var remaining int
-	if err := svc.db.QueryRow(`SELECT COUNT(*) FROM ai_search_batch_jobs`).Scan(&remaining); err != nil || remaining != 0 {
-		t.Fatalf("expected broken batch job row deleted, remaining=%d err=%v", remaining, err)
-	}
-	// The job was paid, so another one waits for the owner.
-	failDownload.Store(false)
-	started := batchesCreated.Load()
-	svc.IndexSearchNow(t.Context())
-	if got := batchesCreated.Load(); got != started {
-		t.Fatalf("a finished batch that failed was started again by itself: %d -> %d", started, got)
-	}
-	// Then the next pass recovers cleanly when downloads succeed.
-	svc.ReindexSearch(t.Context(), false)
 	svc.IndexSearchNow(t.Context())
 	if st := svc.SearchIndexStatus(); st.State != "ready" {
-		t.Fatalf("expected indexing to recover after broken batch cleared, got %+v", st)
+		t.Fatalf("expected ready state, got %+v", st)
 	}
 
-	// Part 2: After CancelSearchReindex, editing notes and running passes must NOT
-	// start any new batch or sync embedding until ReindexSearch is called.
+	// After CancelSearchReindex, editing notes and running passes must NOT
+	// start any new embedding until ReindexSearch is called.
 	svc.CancelSearchReindex()
-	beforeBatches := batchesCreated.Load()
 	beforeSync := syncCalls.Load()
 	if _, err := store.Apply(vault.Operation{Kind: vault.OpKindCreate, OpID: "cb-3", DeviceID: "d", DeviceSequence: 10, EntityID: "n3", Path: "Notes/C.md", Text: "Gamma content"}); err != nil {
 		t.Fatal(err)
@@ -835,13 +637,13 @@ func TestCancelPausesIndexingAndBrokenBatchDoesNotWedge(t *testing.T) {
 	// Even re-applying the same model (e.g., from saving an unrelated search setting) stays paused.
 	svc.setDesiredEmbeddingModel("p_oa::text-embedding-3-small", false)
 	svc.IndexSearchNow(t.Context())
-	if batchesCreated.Load() != beforeBatches || syncCalls.Load() != beforeSync {
-		t.Fatalf("canceled indexer still spent embeddings: batches %d->%d sync %d->%d", beforeBatches, batchesCreated.Load(), beforeSync, syncCalls.Load())
+	if syncCalls.Load() != beforeSync {
+		t.Fatalf("canceled indexer still spent embeddings: sync %d->%d", beforeSync, syncCalls.Load())
 	}
 	// Explicit ReindexSearch resumes indexing.
 	svc.ReindexSearch(t.Context(), false)
 	svc.IndexSearchNow(t.Context())
-	if syncCalls.Load() == beforeSync && batchesCreated.Load() == beforeBatches {
+	if syncCalls.Load() == beforeSync {
 		t.Fatal("expected ReindexSearch to resume indexing")
 	}
 }
