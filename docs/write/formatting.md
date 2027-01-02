@@ -7,7 +7,7 @@ description: Format text in Folio with the slash menu, the selection toolbar, sh
 
 - **Type `/`** at the start of a line or after a space, then a few letters: `/h2`, `/todo`, `/table`, `/tip`, `/emoji`.
   - Choose **Emoji** to open the emoji picker at the caret, with your recent choices at the top. Or keep typing after `/emoji `, such as `/emoji rocket`, to pick from recent and matching emoji right in the menu.
-- **Select text** for a toolbar with bold, links and more.
+- **Select text** for a toolbar with text types, alignment, bold, text and highlight colors, links and more.
 - **Use shortcuts**, such as <kbd>Ctrl/⌘</kbd> <kbd>B</kbd>. Here are [all of them](../organize/shortcuts.md).
 - **Type Markdown**, such as `**bold**` or `- ` for a list.
 
@@ -27,7 +27,7 @@ In Live Preview, [Markdown](#markdown-that-folio-knows) becomes formatting as so
 
 **To keep the characters**, press <kbd>Backspace</kbd> right after they change, or undo. They come back and stay as they are. You can also type a backslash in front of them, such as `` \` ``. For Markdown marks, the file then has a backslash there, as usual, and Live Preview hides it. To format the text after all, delete one of the marks and type it again.
 
-Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write the Markdown of the file itself. Nothing changes there while you type. `/` is an ordinary character there. Use the two buttons at the top instead: one has headings and lists, the plus has the other blocks.
+Switch to **Source** with <kbd>Ctrl/⌘</kbd> <kbd>E</kbd> to write the Markdown of the file itself. Nothing changes there while you type. `/` is an ordinary character there. Use the buttons at the top instead: headings and lists, alignment, and the plus for other blocks.
 
 To see the Markdown around the caret in Live Preview, turn on **Settings → Editor → Reveal Markdown on focus**. It also counts for the cells of a table.
 
@@ -115,6 +115,9 @@ Several lines that you paste into a list item, a quote or a callout stay in it.
 | `$n^2$` | An [equation](equations.md) in a sentence |
 | `$$`, the formula and `$$`, each on its own line | An equation of its own |
 | `[^1]` and `[^1]: Text` | A footnote |
+| `<div align="center">` … `</div>` | Centered or right-aligned text and blocks |
+| `<span style="color:#c43343">text</span>` | Colored text (adapts to light and dark) |
+| `<mark style="background:#dcebff">text</mark>` | Colored highlight (yellow uses `==text==`) |
 | `%%hidden%%`, only in Source | A remark that shows as dots |
 
 In Source, simple HTML such as `<kbd>`, `<mark>`, `<sub>` and `<details>` works too. In a sentence, `H<sub>2</sub>O` stays in its line: double-click the small number, or tap it on a phone, to edit its HTML. Put a backslash before a character that should stay as it is.

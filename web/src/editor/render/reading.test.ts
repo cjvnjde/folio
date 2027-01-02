@@ -191,3 +191,35 @@ it('shows a recording on a line of its own as the note does, and a small one in 
   expect(await shown(text)).toEqual(looks)
   expect(await shown('![[Heard]]')).toEqual(looks)
 })
+
+it('renders aligned blocks and safe inline colors in embedded notes while rejecting unsafe CSS', async () => {
+  const text = [
+    '<div align="center">',
+    '',
+    '## Centered title',
+    '',
+    '</div>',
+    '',
+    'Some <span style="color:#c43343">red</span>, <mark style="background:#dcebff">blue</mark>, <span style="color:#123456">hex</span>, and <span style="color:red;position:fixed">bad</span> text.',
+  ].join('\n')
+  const { view } = await openNote('![[Styled]]', {
+    ...props,
+    entries: [note('Styled.md')],
+    read: async (id) => ({ ...note(id), text, threads: [] }),
+  })
+  await settled()
+  const shown = view.dom.querySelector('.fr-projection')!
+  const aligned = shown.querySelector<HTMLElement>('div[data-align="center"]')
+  expect(aligned).not.toBeNull()
+  expect(aligned!.style.textAlign).toBe('center')
+  expect(aligned!.querySelector('h2')?.textContent).toBe('Centered title')
+
+  const spans = [...shown.querySelectorAll<HTMLElement>('span')]
+  expect(spans.some((el) => el.classList.contains('folio-ink-red') && el.textContent === 'red')).toBe(true)
+  expect(spans.some((el) => el.style.color && el.textContent === 'hex')).toBe(true)
+  const bad = spans.find((el) => el.textContent === 'bad')
+  expect(bad?.getAttribute('style')).toBeNull()
+
+  const mark = shown.querySelector<HTMLElement>('mark.folio-hl-blue')
+  expect(mark?.textContent).toBe('blue')
+})

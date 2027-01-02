@@ -44,6 +44,7 @@ These also work while you write a title or a chat message.
 | --- | --- |
 | Mod+B, Mod+I, Mod+U | Bold, italic, underline |
 | Mod+Shift+X | Cross out |
+| Mod+Shift+H | Highlight |
 | Mod+K with selected text | Link |
 | Mod+` | Code |
 | Mod+Alt+1, 2, 3 | Heading |

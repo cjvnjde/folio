@@ -150,8 +150,8 @@ function ShortcutRow({
           <button
             type="button"
             className="icon"
-            title={`Back to ${shownKeys(defaults)}`}
-            aria-label={`${name}: back to ${shownKeys(defaults)}`}
+            title={defaults.length ? `Back to ${shownKeys(defaults)}` : 'Clear shortcut'}
+            aria-label={`${name}: ${defaults.length ? `back to ${shownKeys(defaults)}` : 'clear shortcut'}`}
             onClick={() => {
               // This button goes away.
               focusKeys()

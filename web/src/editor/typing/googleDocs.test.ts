@@ -230,4 +230,11 @@ describe('styles from other pages', () => {
       `<span style="font-style: italic; text-decoration: underline;">Dark page</span></p>`
     expect(asMarkdown(html)).toBe('Dark page')
   })
+  it('keeps centered and right-aligned paragraphs and headings from Google Docs', () => {
+    const centered = `<h2 dir="ltr" style="text-align: center;">${span('Title')}</h2>`
+    const right = `<p dir="ltr" style="text-align: right;">${span('Signed')}</p>`
+    expect(pasted(centered, right)).toBe(
+      '<div align="center">\n\n## Title\n\n</div>\n\n<div align="right">\n\nSigned\n\n</div>',
+    )
+  })
 })

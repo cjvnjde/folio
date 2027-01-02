@@ -3,17 +3,22 @@ import type { BlockLayout, Document, Entry, NewPicture, ServerInfo } from '../ap
 import type { SkinTone } from '../icons/emojiState'
 import type { Vault } from '../sync/types'
 import type { Patch, SourceRange } from '../markdown/passages'
+import type { HighlightColorId, TextColorId } from '../markdown/textColors'
 import type { SpellChecker } from '../spelling/spellChecker'
 import type { VoiceNotes } from '../voice/voiceNotes'
+import type { Alignment } from './text/alignment'
 import type { CalloutType } from './marks/callouts'
 import type { FilePlace, FileProps } from './parts/fullView'
 import type { Place } from './readingPosition'
+import type { ActiveColors } from './typing/colorFormat'
 
+export type { ActiveColors, Alignment, HighlightColorId, TextColorId }
 export type Format =
   | 'bold'
   | 'italic'
   | 'underline'
   | 'strike'
+  | 'highlight'
   | 'code'
   | 'link'
   | 'text'
@@ -24,6 +29,9 @@ export type Format =
   | 'number'
   | 'task'
   | 'quote'
+  | 'alignLeft'
+  | 'alignCenter'
+  | 'alignRight'
 // What the insert menu and the "/" commands add. An equation, a footnote and inline
 // code go into the text; the others are blocks of their own.
 export type BlockKind =
@@ -79,8 +87,14 @@ export interface EditorHandle {
   format(kind: Format): void
   // The text type the selected lines share, or null when they differ.
   blockType(): Format | null
+  // The text alignment the selected lines share, or null when they differ.
+  alignment(): Alignment | null
   // The inline styles that all of the selected text has.
   formats(): Format[]
+  // Active text color and highlight color across the current selection.
+  colors(): ActiveColors
+  setTextColor(id: TextColorId): void
+  setHighlightColor(id: HighlightColorId): void
   dropNote(entry: Entry, x: number, y: number): void
   // Comes with a timing when text is about to slide to its new place.
   watchLayout(update: (motion?: KeyframeAnimationOptions) => void): () => void

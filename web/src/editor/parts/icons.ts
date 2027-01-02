@@ -1,3 +1,6 @@
+import { __iconData as alignCenter } from 'lucide-react/icons/text-align-center'
+import { __iconData as alignLeft } from 'lucide-react/icons/text-align-start'
+import { __iconData as alignRight } from 'lucide-react/icons/text-align-end'
 import { __iconData as arrowDown } from 'lucide-react/icons/arrow-down'
 import { __iconData as arrowLeft } from 'lucide-react/icons/arrow-left'
 import { __iconData as arrowRight } from 'lucide-react/icons/arrow-right'
@@ -82,6 +85,9 @@ declare module 'lucide-react/icons/info' {
 
 // The same icons as in the React menus, for what the editor draws itself.
 export const icons = {
+  alignCenter,
+  alignLeft,
+  alignRight,
   arrowDown,
   arrowLeft,
   arrowRight,

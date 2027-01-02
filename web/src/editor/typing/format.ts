@@ -19,12 +19,16 @@ import { enclosing, isOwnBlock, isRaw, isTextBlock, linkUrl } from '../../markdo
 import { calloutAt, calloutTitleAt } from '../marks/callouts'
 import { absorbs, pastPrefix, weak } from './edges'
 import { sectionTags, titleAt } from '../folding/folds'
+import { alignmentTags } from '../marks/aligned'
+import type { Alignment } from '../text/alignment'
+import { alignFormat, currentAlignment } from './alignFormat'
+import { activeColors, highlightColorFormat, textColorFormat } from './colorFormat'
 import { belowHeader } from './headerEdges'
 import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEditor'
 import { shiftChildren, shiftLines, type Shifts } from './listIndent'
 import { markStart } from './listMark'
 import { commandKeys } from '../parts/commandKeys'
-import { drawnHeader, formatting, inCell, type InlineSpan } from '../text/presentation'
+import { drawnHeader, formatting, inCell, inMessage, type InlineSpan } from '../text/presentation'
 import { treeTo } from '../text/syntax'
 import { ownMarkup, singleChange } from '../text/transactions'
 
@@ -139,7 +143,12 @@ function selectedLines(state: EditorState, quotes = false) {
     last = doc.lineAt(Math.max(from, to - 1))
   const tree = treeTo(state, doc.line(Math.min(last.number + 1, doc.lines)).to)
   const quotable = ({ name, from, to }: SyntaxNode) =>
-    quotes && name !== 'Frontmatter' && !sectionTags(state).has(from) && first.from <= from && to <= last.to
+    quotes &&
+    name !== 'Frontmatter' &&
+    !sectionTags(state).has(from) &&
+    !alignmentTags(state).has(from) &&
+    first.from <= from &&
+    to <= last.to
   // The note can end with them.
   const ends = ({ name }: SyntaxNode) => main.empty && name === 'Frontmatter' && state.facet(drawnHeader) > 0
   const all: Row[] = []
@@ -164,8 +173,16 @@ function selectedLines(state: EditorState, quotes = false) {
   return { all, text: text.length ? text : all }
 }
 
+const alignments = {
+  alignLeft: 'left',
+  alignCenter: 'center',
+  alignRight: 'right',
+} satisfies Record<string, Alignment>
+export type AlignFormat = keyof typeof alignments
 export type TextBlock = keyof typeof blocks
+export const isAlignFormat = (kind: Format): kind is AlignFormat => kind in alignments
 export const isBlockType = (kind: Format): kind is TextBlock => kind in blocks
+export { activeColors, currentAlignment, highlightColorFormat, textColorFormat }
 const kinds = Object.entries(blocks) as [TextBlock, string][]
 
 // The block type the selected lines share, or null when they differ or use
@@ -510,8 +527,26 @@ function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: 
 }
 
 export function formatSelection(state: EditorState, kind: Format): TransactionSpec {
+  const edit = isAlignFormat(kind)
+    ? state.facet(inMessage) || state.facet(inCell)
+      ? {}
+      : alignFormat(state, alignments[kind])
+    : isBlockType(kind)
+      ? blockFormat(state, kind)
+      : kind === 'highlight'
+        ? highlightColorFormat(state, 'yellow')
+        : inlineFormat(state, kind)
   return {
-    ...(isBlockType(kind) ? blockFormat(state, kind) : inlineFormat(state, kind)),
+    ...edit,
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.format',
+    scrollIntoView: true,
+  }
+}
+
+export function formatColor(spec: TransactionSpec): TransactionSpec {
+  return {
+    ...spec,
     annotations: isolateHistory.of('full'),
     userEvent: 'input.format',
     scrollIntoView: true,
@@ -984,6 +1019,7 @@ const formats = [
   'italic',
   'underline',
   'strike',
+  'highlight',
   'code',
   'link',
   'text',
@@ -994,6 +1030,9 @@ const formats = [
   'bullet',
   'task',
   'quote',
+  'alignLeft',
+  'alignCenter',
+  'alignRight',
 ] satisfies Format[]
 
 // Keep link actions quiet when a note opens or regains focus programmatically,
@@ -1055,7 +1094,8 @@ export const formatKeys = [
         kind,
         (view: EditorView) => {
           if (view.state.readOnly || (kind === 'link' && view.state.selection.main.empty)) return false
-          if (isBlockType(kind) && view.state.facet(inCell)) return false
+          if ((isBlockType(kind) || isAlignFormat(kind)) && view.state.facet(inCell)) return false
+          if (isAlignFormat(kind) && view.state.facet(inMessage)) return false
           view.dispatch(formatSelection(view.state, kind))
           return true
         },

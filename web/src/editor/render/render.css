@@ -771,6 +771,26 @@
 .fr-widget h3 {
   font-size: 1.16em;
 }
+:is(.fr-widget, .ai-markdown) [data-align='center'] {
+  text-align: center;
+}
+:is(.fr-widget, .ai-markdown) [data-align='right'] {
+  text-align: right;
+}
+:is(.fr-widget, .ai-markdown) [data-align='left'] {
+  text-align: left;
+}
+:is(.fr-widget, .ai-markdown) [data-align] pre {
+  text-align: left;
+}
+.fr-widget [data-align='center'] :is(.fr-picture, .fr-diagram > img),
+.paper [data-align='center'] .fr-embed > img {
+  margin-inline: auto;
+}
+.fr-widget [data-align='right'] :is(.fr-picture, .fr-diagram > img),
+.paper [data-align='right'] .fr-embed > img {
+  margin-inline-start: auto;
+}
 :is(.fr-widget, .ai-markdown) summary {
   cursor: pointer;
   font-weight: 550;

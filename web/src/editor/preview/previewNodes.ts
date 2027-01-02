@@ -7,6 +7,12 @@ import { properties } from '../../markdown/properties'
 import { titleWords } from '../../markdown/quotes'
 import { followsMarker, startsText } from '../../markdown/footnotes'
 import { linkAddress } from '../../markdown/references'
+import {
+  highlightColorId,
+  matchColorSpanOpen,
+  matchHighlightMarkOpen,
+  textColorId,
+} from '../../markdown/textColors'
 import { keys } from '../../ui/shortcuts'
 import { isDictated } from '../../vault/dictated'
 import { linkTarget } from '../../vault/links'
@@ -19,6 +25,7 @@ import { isAfter } from '../typing/afterBlock'
 import type { Fence } from '../typing/edges'
 import { equationAt } from '../equations/equation'
 import { longCodeAt, sectionTags } from '../folding/folds'
+import { alignmentTags } from '../marks/aligned'
 import { readEmbedded } from '../media/gallery'
 import { COLUMN } from '../text/lists'
 import { namedTable, tableInput } from '../charts/liveData'
@@ -138,8 +145,8 @@ const frameCode: Draw = (page, node) => {
 
 const htmlBlock: Draw = (page, node) => {
   const { from, to } = node
-  // The tags around a collapsible block are drawn with the block.
-  if (sectionTags(page.state).has(from)) return false
+  // The tags around a collapsible or aligned block are drawn with the block.
+  if (sectionTags(page.state).has(from) || alignmentTags(page.state).has(from)) return false
   const unfinished = /^<iframe\b/i.test(page.doc.lineAt(from).text.trimStart())
   if (unfinished || page.render(from, to, 'html', page.text(node))) page.lines(from, to, 'folio-code-line')
   return false
@@ -329,6 +336,26 @@ const span: Draw = (page, node) => {
   if (name === 'InlineCode') return false
 }
 
+const coloredSpan: Draw = (page, node) => {
+  const { from, to, name, firstChild, lastChild } = node
+  if (!firstChild || !lastChild) return
+  const open = page.text(firstChild)
+  if (name === 'TextColor') {
+    const color = matchColorSpanOpen(open)?.color
+    if (!color) return
+    const id = textColorId(color)
+    if (id) page.mark(from, to, `folio-TextColor folio-ink-${id}`)
+    else page.mark(from, to, 'folio-TextColor', { style: `color:${color}` })
+  } else {
+    const color = matchHighlightMarkOpen(open)?.color
+    if (!color) return
+    const id = highlightColorId(color)
+    if (id) page.mark(from, to, `folio-Highlight folio-hl-${id}`)
+    else page.mark(from, to, 'folio-Highlight', { style: `background:${color}` })
+  }
+  if (!page.active(from, to)) page.pair(from, firstChild.to, lastChild.from, to)
+}
+
 const escape: Draw = (page, { from, to }) => {
   if (!page.active(from, to)) page.escape(from, to)
 }
@@ -443,6 +470,8 @@ const inMessages: Record<string, Draw> = {
   Underline: span,
   InlineCode: span,
   Highlight: span,
+  TextColor: coloredSpan,
+  HighlightColor: coloredSpan,
   Escape: escape,
   HorizontalRule: rule,
   Blockquote: quote,
@@ -464,6 +493,8 @@ const inCells: Record<string, Draw> = {
   Underline: span,
   InlineCode: span,
   Highlight: span,
+  TextColor: coloredSpan,
+  HighlightColor: coloredSpan,
   Escape: escape,
   WikiEmbed: wikiEmbed,
   Wiki: wiki,

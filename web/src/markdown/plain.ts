@@ -4,7 +4,7 @@ import { markdownSupport } from './grammar'
 import { linkUrl } from './nodes'
 
 const hidden =
-  /^(?:HeaderMark|EmphasisMark|CodeMark|CodeInfo|StrikethroughMark|UnderlineMark|HighlightMark|QuoteMark|HorizontalRule|LinkReference|Frontmatter|Footnote|NoteComment|Comment|CommentBlock|FrameBlock|FrameCode)$/
+  /^(?:HeaderMark|EmphasisMark|CodeMark|CodeInfo|StrikethroughMark|UnderlineMark|HighlightMark|TextColorMark|HighlightColorMark|QuoteMark|HorizontalRule|LinkReference|Frontmatter|Footnote|NoteComment|Comment|CommentBlock|FrameBlock|FrameCode)$/
 
 // The words of some Markdown as a page shows them, for a line of preview text.
 // Uses the editor's grammar, so code and stray symbols stay as written. What a page hides, but

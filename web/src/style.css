@@ -29,6 +29,21 @@
   --amber: #8f5f00;
   /* ==Marked== text. */
   --highlight: color-mix(in srgb, #efcc59 38%, transparent);
+  /* Inline text colors and highlight swatches (light & paper PDF). */
+  --ink-gray: #696967;
+  --ink-red: #c43343;
+  --ink-orange: #c05a17;
+  --ink-yellow: #946300;
+  --ink-green: #2f7a4d;
+  --ink-blue: #2268bd;
+  --ink-purple: #8452a1;
+  --hl-gray: color-mix(in srgb, #8c8c88 22%, transparent);
+  --hl-red: color-mix(in srgb, #e85d6e 22%, transparent);
+  --hl-orange: color-mix(in srgb, #f48c3e 24%, transparent);
+  --hl-yellow: var(--highlight);
+  --hl-green: color-mix(in srgb, #3ea868 22%, transparent);
+  --hl-blue: color-mix(in srgb, #3886e8 20%, transparent);
+  --hl-purple: color-mix(in srgb, #9b5dd6 21%, transparent);
   /* A passage with a comment, and the line below it. */
   --comment: color-mix(in srgb, #f8b42e 26%, transparent);
   --comment-line: #dfa02da8;
@@ -87,6 +102,20 @@
   --green: #92caa5;
   --purple: #d9a5f1;
   --amber: #e9bf63;
+  --ink-gray: #9e9e9b;
+  --ink-red: #ff8a97;
+  --ink-orange: #f5a66c;
+  --ink-yellow: #e9c462;
+  --ink-green: #84cfa0;
+  --ink-blue: #75b5ff;
+  --ink-purple: #d4a2f0;
+  --hl-gray: color-mix(in srgb, #a8a8a4 26%, transparent);
+  --hl-red: color-mix(in srgb, #e85d6e 32%, transparent);
+  --hl-orange: color-mix(in srgb, #f48c3e 32%, transparent);
+  --hl-yellow: var(--highlight);
+  --hl-green: color-mix(in srgb, #3ea868 30%, transparent);
+  --hl-blue: color-mix(in srgb, #4b94f5 32%, transparent);
+  --hl-purple: color-mix(in srgb, #a86ee8 32%, transparent);
   --chart-1: #438bf2;
   --chart-2: #e76624;
   --chart-3: #00a888;
@@ -131,7 +160,51 @@ a {
 mark {
   border-radius: var(--corner-s);
   color: inherit;
-  background: var(--highlight);
+  background: var(--mark-bg, var(--highlight));
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.folio-ink-gray {
+  color: var(--ink-gray);
+}
+.folio-ink-red {
+  color: var(--ink-red);
+}
+.folio-ink-orange {
+  color: var(--ink-orange);
+}
+.folio-ink-yellow {
+  color: var(--ink-yellow);
+}
+.folio-ink-green {
+  color: var(--ink-green);
+}
+.folio-ink-blue {
+  color: var(--ink-blue);
+}
+.folio-ink-purple {
+  color: var(--ink-purple);
+}
+.folio-hl-gray {
+  --mark-bg: var(--hl-gray);
+}
+.folio-hl-red {
+  --mark-bg: var(--hl-red);
+}
+.folio-hl-orange {
+  --mark-bg: var(--hl-orange);
+}
+.folio-hl-yellow {
+  --mark-bg: var(--hl-yellow);
+}
+.folio-hl-green {
+  --mark-bg: var(--hl-green);
+}
+.folio-hl-blue {
+  --mark-bg: var(--hl-blue);
+}
+.folio-hl-purple {
+  --mark-bg: var(--hl-purple);
 }
 button,
 input,

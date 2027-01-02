@@ -55,7 +55,9 @@ export function PinnableTools({ groups, row }: { groups: Tool[][]; row: string }
           .map((group) => group.filter((tool) => !pinned.includes(tool)))
           .filter((group) => group.length)
           .flatMap((group, index) => [
-            index > 0 && <span key="between" className="ai-divider" data-glide="between" />,
+            index > 0 && (
+              <span key={`between-${index}`} className="ai-divider" data-glide={`between-${index}`} />
+            ),
             ...group.map(button),
           ])}
       </div>

@@ -215,5 +215,11 @@ export function readGoogleDocs(root: ParentNode) {
     // A table of one cell is a frame around some text, which is often code.
     if (inOneCell(cell.closest('table')!)) writeCode(cell)
   }
-  for (const block of [page, ...page.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th')]) writeText(block)
+  for (const block of [page, ...page.querySelectorAll('p,h1,h2,h3,h4,h5,h6,li,td,th')]) {
+    if (block instanceof HTMLElement && /^(?:P|H[1-6])$/.test(block.tagName) && !block.closest('td,th,li')) {
+      const align = block.style.textAlign.trim().toLowerCase()
+      if (align === 'center' || align === 'right') block.setAttribute('align', align)
+    }
+    writeText(block)
+  }
 }

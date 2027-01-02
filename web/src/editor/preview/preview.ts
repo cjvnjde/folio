@@ -12,6 +12,7 @@ import { editEquation } from '../equations/equationWidget'
 import { foldMotion } from '../folding/foldMotion'
 import { sectionPreview } from '../folding/sectionPreview'
 import { collapsed, folding, parsed, shownSections } from '../folding/folds'
+import { alignment, shownAlignments } from '../marks/aligned'
 import { editFootnote, footnoteBox, markerAt } from '../marks/footnoteBox'
 import { Hint } from './hints'
 import { layouts } from '../render/layout'
@@ -115,7 +116,8 @@ function drawing(
         tr.docChanged ||
         tr.selection != null ||
         syntaxTree(tr.startState) !== syntaxTree(tr.state) ||
-        shownSections(tr.startState) !== shownSections(tr.state)
+        shownSections(tr.startState) !== shownSections(tr.state) ||
+        shownAlignments(tr.startState) !== shownAlignments(tr.state)
       if (tr.docChanged) {
         from = tr.changes.mapPos(from, -1)
         to = tr.changes.mapPos(to, 1)
@@ -350,6 +352,7 @@ export function preview(props: () => EditorProps, previous?: EditorView['viewpor
     workspace.of({ props, others }),
     cellDrawing.of((page) => cellPreview(props, others, page)),
     folding(props),
+    alignment(props),
     foldMotion,
     sectionPreview(props, others),
     field,

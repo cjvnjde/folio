@@ -1,7 +1,9 @@
 import { MessageCircle, MessageSquarePlus } from 'lucide-react'
 import { FormatButtons } from '../editor/typing/FormatButtons'
+import { AlignMenu } from '../editor/insert/AlignMenu'
+import { ColorMenu } from '../editor/insert/ColorMenu'
 import { TextMenu } from '../editor/insert/TextMenu'
-import type { Format } from '../editor/types'
+import type { ActiveColors, Format } from '../editor/types'
 import { useKeys } from '../ui/commands'
 import type { AssistantProps } from './state/types'
 
@@ -11,6 +13,7 @@ interface Props {
   rect: NonNullable<AssistantProps['rect']>
   bounds: DOMRect
   formats: Format[]
+  colors?: ActiveColors
   /** The actions of the assistant. Without it, only the text can be formatted. */
   assist?: { chat: () => void; comment: () => void }
   /** Set while a comment waits for a new passage. */
@@ -18,7 +21,7 @@ interface Props {
 }
 
 /** What to do with the selected passage, floating beside it. */
-export function PassageToolbar({ editor, rect, bounds, formats, assist, reattach }: Props) {
+export function PassageToolbar({ editor, rect, bounds, formats, colors, assist, reattach }: Props) {
   const { titled } = useKeys()
   const y = rect.top - bounds.top
   return (
@@ -27,7 +30,7 @@ export function PassageToolbar({ editor, rect, bounds, formats, assist, reattach
       aria-label="Passage actions"
       className="ai-toolbar row"
       style={{
-        left: `clamp(min(50%, 232px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 232px))`,
+        left: `clamp(min(50%, 276px), ${rect.left + rect.width / 2 - bounds.left}px, max(50%, 100% - 276px))`,
         top: `clamp(4px, ${y >= 48 ? y - 46 : rect.bottom - bounds.top + 8}px, 100% - var(--bottom-space) - 14px)`,
       }}
       onMouseDown={(event) => event.preventDefault()}
@@ -42,11 +45,15 @@ export function PassageToolbar({ editor, rect, bounds, formats, assist, reattach
           {!rect.table && (
             <>
               <TextMenu editor={editor} />
+              <AlignMenu editor={editor} />
               <span className="ai-divider" />
             </>
           )}
           {rect.table !== 'cells' && (
-            <FormatButtons current={formats} format={(kind) => editor.current?.format(kind)} />
+            <>
+              <FormatButtons current={formats} format={(kind) => editor.current?.format(kind)} />
+              <ColorMenu editor={editor} colors={colors} />
+            </>
           )}
           {rect.table !== 'cells' && assist && <span className="ai-divider" />}
           {assist && (

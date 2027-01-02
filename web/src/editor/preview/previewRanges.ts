@@ -5,6 +5,8 @@ import { atWords, isQuote } from '../../markdown/quotes'
 import { missing, nameFor } from '../../vault/links'
 import type { Fence, Hidden } from '../typing/edges'
 import { FRAME_ROOM, shownSections } from '../folding/folds'
+import { shownAlignments } from '../marks/aligned'
+import type { Alignment } from '../text/alignment'
 import { galleryAt, isPicture, type Embedded, type Picture } from '../media/gallery'
 import { COLUMN, lineMarkers, listColumn, quoteMarks } from '../text/lists'
 import { isLocalTarget, openHint } from '../marks/noteHover'
@@ -361,6 +363,7 @@ export class PreviewRanges {
     if (open) this.view = { kind, from, to, markdown: editing }
     const block = !cell && !inText(kind) && (line.from === from || lead > 0) && doc.lineAt(to).to === to
     const inset = (block && this.insets.get(line.from)) || 0
+    const align = block ? this.alignAt(from) : undefined
     const hides = block ? ({ part: 'block' } as const) : undefined
     if (explicit && (kind === 'math' || kind === 'inlineMath')) {
       this.equation = { from, to }
@@ -388,6 +391,7 @@ export class PreviewRanges {
       indent: block ? indent : 0,
       caret,
       inset,
+      align,
       pictures: pictures.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
       shows,
     })
@@ -441,6 +445,15 @@ export class PreviewRanges {
       default:
         return false
     }
+  }
+
+  private alignAt(from: number): Alignment | undefined {
+    let found: Alignment | undefined
+    for (const block of shownAlignments(this.state)) {
+      if (block.from > from) break
+      if (from >= block.body && from <= block.end) found = block.align === 'left' ? undefined : block.align
+    }
+    return found
   }
 
   private frameInsets() {

@@ -11,6 +11,7 @@ import {
 import { EditorView } from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { leaveGap } from '../folding/folds'
+import { leaveAlignmentGap } from '../marks/aligned'
 import { goAfter, isAfter } from './afterBlock'
 import { enclosing, isTextBlock } from '../../markdown/nodes'
 import { formatting, inMessage } from '../text/presentation'
@@ -94,6 +95,9 @@ export function betweenBlocks(state: EditorState, down: boolean) {
   return above >= 0 && !fenceAt(state, above) && hiddenAt(state, above, 'to') ? above : null
 }
 
+const leaveHidden = (state: EditorState, pos: number, forward: boolean | null, old: number) =>
+  leaveAlignmentGap(state, leaveGap(state, pos, forward, old), forward, old)
+
 // A caret on a hidden fence can't be seen. Take it into the code, or out of the
 // block in the direction it was moving. A click has no direction.
 function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
@@ -112,19 +116,19 @@ function leaveFence(state: EditorState, pos: number, forward: boolean | null) {
       return part === 'head'
         ? fence.start
         : forward === null
-          ? leaveGap(state, fence.end, null, pos)
+          ? leaveHidden(state, fence.end, null, pos)
           : fence.end
     if (forward === null) return pos
     if (forward) {
       if (last || touchesBlock(state, fence)) return fence.to
       const below = doc.lineAt(fence.to).to
-      pos = leaveGap(state, below + 1, true, below)
+      pos = leaveHidden(state, below + 1, true, below)
       // The code ends a collapsible block with nothing after it.
       if (pos <= below) return fence.end
     } else {
       const { number } = doc.lineAt(fence.from)
       if (number === 1) return fence.from
-      pos = leaveGap(state, doc.line(number - 1).to, false, fence.from)
+      pos = leaveHidden(state, doc.line(number - 1).to, false, fence.from)
     }
   }
 }
@@ -212,7 +216,7 @@ function guardDelete(tr: Transaction): Filtered {
   if (!change || change.insert || (backward ? change.to : change.from) !== head) return tr
   const { from, to } = change
   const go = (target: number): Filtered => {
-    const pos = leaveGap(state, target, !backward, head)
+    const pos = leaveHidden(state, target, !backward, head)
     return pos === head ? [] : { selection: { anchor: pos }, userEvent: 'select', scrollIntoView: true }
   }
   const remove = (a: number, b: number, anchor: number): Filtered => ({

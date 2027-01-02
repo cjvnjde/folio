@@ -2,6 +2,7 @@ import { countColumn, type EditorState } from '@codemirror/state'
 import { IterMode, type Tree } from '@lezer/common'
 import { equationAt } from '../equations/equation'
 import { collapsed, FRAME_ROOM, parsed, SectionEnd, SectionToggle, shownSections } from '../folding/folds'
+import { shownAlignments } from '../marks/aligned'
 import { Hint } from './hints'
 import { COLUMN, innerItem, itemColumn } from '../text/lists'
 import { blockAt } from '../render/openView'
@@ -115,6 +116,35 @@ function drawIndentation(page: PreviewRanges, folds: readonly Span[]) {
   }
 }
 
+// Hides <div align="center|right|left"> / </div> wrapper tags in Live Preview and
+// aligns the lines inside.
+function drawAlignments(page: PreviewRanges, folds: readonly Span[]) {
+  const { doc, region } = page
+  const skip = skipper(folds)
+  for (const block of shownAlignments(page.state)) {
+    if (block.from > region.to) break
+    if (block.to < region.from) continue
+    const raw = !page.formatted && page.focused(block.from, block.to)
+    if (!raw) {
+      if (block.from < block.body && !skip(block.from))
+        page.replace(block.from, block.body - 1, undefined, true)
+      if (block.tail <= block.to && !skip(block.tail)) page.replace(block.tail, block.to, undefined, true)
+    }
+    if (block.align === 'left') continue
+    const start = doc.lineAt(Math.max(region.from, block.body)).number
+    const last = doc.lineAt(Math.min(region.to, block.end)).number
+    const cls = `folio-align-${block.align}`
+    for (let n = start; n <= last; n++) {
+      const line = doc.line(n)
+      if (skip(line.from) || page.blocks.has(line.from)) continue
+      page.line(
+        line.from,
+        !raw && block.from === 0 && line.from === block.body ? `${cls} folio-first-line` : cls,
+      )
+    }
+  }
+}
+
 export function decorate(
   state: EditorState,
   region: Region,
@@ -127,6 +157,7 @@ export function decorate(
   drawNodes(page, folds)
   if (page.live) {
     if (!whole) drawSections(page)
+    drawAlignments(page, folds)
     drawIndentation(page, folds)
   }
   return page.result()

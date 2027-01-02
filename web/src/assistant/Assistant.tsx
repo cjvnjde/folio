@@ -447,6 +447,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
   const docked = touch && passage
   const show = !touch && settled && passage
   const formats = (passage && editor.current?.formats()) || []
+  const colors = (passage && editor.current?.colors?.()) || { text: '', highlight: '' }
   return (
     <div
       className={`ai-layer${typing ? ' is-typing' : ''}${docked ? ' is-selecting' : ''}`}
@@ -492,6 +493,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
           docked
             ? {
                 formats,
+                colors,
                 table: rect?.table,
                 comment: enabled ? () => comment(docked) : undefined,
                 reattach: moving ? () => void attach(docked) : undefined,
@@ -508,7 +510,7 @@ const Assistant = forwardRef<AssistantHandle, AssistantProps>(function Assistant
       )}
       {show && (
         <PassageToolbar
-          {...{ editor, rect, bounds, formats }}
+          {...{ editor, rect, bounds, formats, colors }}
           reattach={
             moving ? { attach: () => void attach(selection), cancel: () => reattach(null) } : undefined
           }

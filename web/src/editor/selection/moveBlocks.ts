@@ -13,6 +13,7 @@ import { mediaLine } from '../../markdown/grammar'
 import { enclosing } from '../../markdown/nodes'
 import { interrupts } from '../typing/edges'
 import { sectionTags, setOpen, shownSections, type Shown } from '../folding/folds'
+import { alignmentTags } from '../marks/aligned'
 import { firstNumber, itemMarker, renumber, sibling } from '../typing/listIndent'
 import { itemColumn } from '../text/lists'
 import { namedTable } from '../charts/liveData'
@@ -391,7 +392,12 @@ export function dropPlace(
     }
     if (after >= 1)
       for (let node: SyntaxNode | null = tree.resolve(doc.line(after).to, 0); node; node = node.parent)
-        if (!divisible.test(node.name) && !sectionTags(state).has(node.from)) leave(extent(doc, node))
+        if (
+          !divisible.test(node.name) &&
+          !sectionTags(state).has(node.from) &&
+          !alignmentTags(state).has(node.from)
+        )
+          leave(extent(doc, node))
     together(page).forEach(leave)
     for (const { open, first, title, end, tail, last } of foldsIn(page)) {
       if (after >= first && after < title) after = first - 1

@@ -1,5 +1,6 @@
 import { Menu } from '@base-ui/react/menu'
 import { PlusSquare } from 'lucide-react'
+import { AlignMenu } from './AlignMenu'
 import { TextMenu } from './TextMenu'
 import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
 import type { EditorRef } from '../types'
@@ -10,6 +11,7 @@ export function InsertTools({ editor }: { editor: EditorRef }) {
   return (
     <div role="group" aria-label="Insert" className="insert-tools">
       <TextMenu editor={editor} compact />
+      <AlignMenu editor={editor} compact />
       <MenuRoot>
         <Menu.Trigger className="icon" title="Insert block" aria-label="Insert block">
           <PlusSquare />

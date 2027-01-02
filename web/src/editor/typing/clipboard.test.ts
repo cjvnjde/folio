@@ -52,6 +52,16 @@ describe('pasted HTML', () => {
   })
   it('keeps marked text, and links around a card', () => {
     expect(asMarkdown('a <mark>b</mark>')).toBe('a ==b==')
+    expect(asMarkdown('a <mark style="background:#dcebff">b</mark> <mark>c</mark>')).toBe(
+      'a <mark style="background:#dcebff">b</mark> ==c==',
+    )
+    expect(
+      asMarkdown('a <span style="color:#c43343">red</span> and <span style="color:#111111">dark</span>'),
+    ).toBe('a <span style="color:#c43343">red</span> and dark')
+    expect(asMarkdown('<div align="center"><p>One</p><p>Two</p></div>')).toBe(
+      '<div align="center">\n\nOne\n\nTwo\n\n</div>',
+    )
+    expect(asMarkdown('<p align="right">Signed</p>')).toBe('<div align="right">\n\nSigned\n\n</div>')
     expect(asMarkdown('<a href="https://e.org"><h3>Card</h3><p>text</p></a>')).toBe(
       '### [Card](https://e.org)\n\ntext',
     )

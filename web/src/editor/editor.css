@@ -93,6 +93,36 @@
 .folio-editor .cm-line.folio-inset {
   margin-inline: var(--inset);
 }
+/* Text and block alignment from <div align="center|right"> wrappers. */
+.folio-text .cm-line.folio-align-center {
+  text-align: center;
+}
+.folio-text .cm-line.folio-align-right {
+  text-align: right;
+}
+.folio-text .cm-line.folio-code-line:is(.folio-align-center, .folio-align-right),
+.folio-text .cm-line.folio-frontmatter:is(.folio-align-center, .folio-align-right) {
+  text-align: left;
+}
+.folio-text .cm-line.folio-li:is(.folio-align-center, .folio-align-right) {
+  text-indent: 0;
+}
+.folio-editor .folio-rendered.folio-align-center > .fr-widget > .fr-frame:not(.fr-sized),
+.folio-editor .folio-rendered.folio-align-center > .fr-widget .fr-picture,
+.folio-editor .folio-rendered.folio-align-center > .fr-widget .fr-diagram > img {
+  margin-inline: auto;
+}
+.folio-editor .folio-rendered.folio-align-center > .fr-widget :is(.fr-body, .fr-embed, .fr-media) {
+  text-align: center;
+}
+.folio-editor .folio-rendered.folio-align-right > .fr-widget > .fr-frame:not(.fr-sized),
+.folio-editor .folio-rendered.folio-align-right > .fr-widget .fr-picture,
+.folio-editor .folio-rendered.folio-align-right > .fr-widget .fr-diagram > img {
+  margin-inline-start: auto;
+}
+.folio-editor .folio-rendered.folio-align-right > .fr-widget :is(.fr-body, .fr-embed, .fr-media) {
+  text-align: right;
+}
 .folio-text.is-live
   .cm-line:not(.folio-code-line, .folio-frontmatter, .folio-new-line):is(
     :has(> br:only-child),
@@ -462,8 +492,117 @@
   color: var(--muted);
 }
 .folio-Highlight {
-  background: var(--highlight);
+  background: var(--mark-bg, var(--highlight));
   border-radius: var(--corner-s);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* Text color and highlight picker (selection toolbar popover and mobile tray). */
+.color-menu-trigger {
+  gap: 2px;
+}
+.color-glyph {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--corner-s);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+.color-glyph::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--bar-color, currentColor);
+}
+.menu.ai-menu.color-menu {
+  width: 256px;
+  padding: 10px;
+}
+.color-swatches {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.color-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.color-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.color-section-current {
+  font-weight: 450;
+  color: var(--fg);
+  opacity: 0.78;
+}
+.color-row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+.color-swatch {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 650;
+  transition:
+    transform var(--quick) var(--ease),
+    border-color var(--quick),
+    box-shadow var(--quick);
+}
+@media (hover: hover) {
+  .color-swatch:hover {
+    transform: translateY(-1px);
+    border-color: var(--line-hover);
+  }
+}
+.color-swatch[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--accent);
+  background: transparent;
+}
+.color-swatch.is-none::after {
+  content: '';
+  position: absolute;
+  width: 15px;
+  height: 1.5px;
+  background: var(--muted);
+  transform: rotate(-45deg);
+  border-radius: 1px;
+}
+@media (pointer: coarse) {
+  .color-swatch {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+  .color-swatch.is-none::after {
+    width: 18px;
+  }
 }
 .folio-InlineCode {
   padding: 0.09em 0.36em;

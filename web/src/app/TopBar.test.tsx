@@ -81,7 +81,7 @@ describe('with a chat beside the page', () => {
 
 it('has the tools for Markdown and the way back while Source is on', () => {
   const { names, buttons } = bar(note(), { source: true })
-  expect(names).toEqual([...place, 'Text type', 'Insert block', 'Switch to Live Preview'])
+  expect(names).toEqual([...place, 'Text type', 'Alignment', 'Insert block', 'Switch to Live Preview'])
   expect(buttons.at(-1)!.ariaPressed).toBe('true')
 })
 

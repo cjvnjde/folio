@@ -2,6 +2,13 @@ import type { ChangeDesc, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import TurndownService from 'turndown'
 import { enclosing, isRaw } from '../../markdown/nodes'
+import {
+  HIGHLIGHT_COLORS,
+  TEXT_COLORS,
+  highlightColorId,
+  safeStyleColor,
+  textColorId,
+} from '../../markdown/textColors'
 import { shortcutLetter } from '../../ui/shortcuts'
 import { imagePath } from '../../vault/fileTypes'
 import { pasteAddress } from '../marks/linkEditor'
@@ -23,7 +30,30 @@ const markdown = new TurndownService({
 })
 markdown.addRule('strike', { filter: ['del', 's'], replacement: (content) => `~~${content}~~` })
 markdown.addRule('underline', { filter: 'u', replacement: (content) => `<u>${content}</u>` })
-markdown.addRule('highlight', { filter: 'mark', replacement: (content) => `==${content}==` })
+markdown.addRule('highlight', {
+  filter: 'mark',
+  replacement(content, node) {
+    const color = (node as Element).getAttribute('data-folio-hl')
+    return color ? `<mark style="background:${color}">${content}</mark>` : `==${content}==`
+  },
+})
+markdown.addRule('textColor', {
+  filter: (node) => node.nodeName === 'SPAN' && node.hasAttribute('data-folio-color'),
+  replacement(content, node) {
+    if (!content) return ''
+    const color = (node as Element).getAttribute('data-folio-color')
+    return `<span style="color:${color}">${content}</span>`
+  },
+})
+markdown.addRule('aligned', {
+  filter: (node) => node.nodeName === 'DIV' && node.hasAttribute('data-folio-align'),
+  replacement(content, node) {
+    const body = content.trim()
+    if (!body) return ''
+    const align = (node as Element).getAttribute('data-folio-align')
+    return `\n\n<div align="${align}">\n\n${body}\n\n</div>\n\n`
+  },
+})
 // HTML in a line is shown as it is, so there is no Markdown in it, not even a backslash.
 markdown.addRule('raised', {
   filter: (node) => !!node.closest('sup,sub'),
@@ -156,7 +186,12 @@ function readableStyles(root: DocumentFragment) {
   // Neighbors with the same style become one.
   for (const style of ['b,strong', 'i,em', 'del,s', 'mark'])
     for (const el of root.querySelectorAll(style))
-      while (el.nextSibling instanceof Element && el.nextSibling.matches(style)) {
+      while (
+        el.nextSibling instanceof Element &&
+        el.nextSibling.matches(style) &&
+        (el.tagName !== 'MARK' ||
+          el.getAttribute('data-folio-hl') === el.nextSibling.getAttribute('data-folio-hl'))
+      ) {
         el.append(...el.nextSibling.childNodes)
         el.nextSibling.remove()
       }
@@ -182,6 +217,65 @@ function directAddress(address: string) {
   return target && /^(?:https?|mailto):/i.test(target) ? target : address
 }
 
+/** Wraps aligned blocks (and consecutive siblings with the same alignment) for Turndown. */
+function wrapAligned(root: DocumentFragment) {
+  const skip = 'td,th,li,blockquote,pre'
+  const alignOf = (node: Node) => {
+    if (!(node instanceof Element) || !/^(?:DIV|P|H[1-6])$/.test(node.tagName)) return ''
+    const value = node.getAttribute('align')?.trim().toLowerCase() ?? ''
+    return value === 'center' || value === 'right' ? value : ''
+  }
+  const elements = [...root.querySelectorAll('[align]')].filter(
+    (el) => alignOf(el) && !el.closest(skip) && !el.parentElement?.closest('[data-folio-align],[align]'),
+  )
+  for (const el of elements) {
+    const align = alignOf(el)
+    if (!align || !el.parentNode) continue
+    const group: Element[] = [el]
+    for (let next = el.nextSibling; next;) {
+      if (next.nodeType === Node.TEXT_NODE && !next.textContent?.trim()) {
+        next = next.nextSibling
+        continue
+      }
+      if (alignOf(next) === align) {
+        group.push(next as Element)
+        next = next.nextSibling
+        continue
+      }
+      break
+    }
+    const wrapper = el.ownerDocument.createElement('div')
+    wrapper.setAttribute('data-folio-align', align)
+    el.before(wrapper)
+    for (const member of group) {
+      member.removeAttribute('align')
+      wrapper.append(member)
+    }
+  }
+}
+
+const folioInkHex = new Map<string, string>(
+  TEXT_COLORS.filter((s) => s.hex).map((s) => [`folio-ink-${s.id}`, s.hex]),
+)
+const folioHlHex = new Map<string, string>(
+  HIGHLIGHT_COLORS.filter((s) => s.hex.startsWith('#')).map((s) => [`folio-hl-${s.id}`, s.hex]),
+)
+
+function markInlineColors(root: DocumentFragment) {
+  for (const el of root.querySelectorAll('mark')) {
+    const fromClass = [...el.classList].map((cls) => folioHlHex.get(cls)).find(Boolean)
+    const fromStyle = safeStyleColor(el.getAttribute('style'), 'background')
+    const color = fromClass ?? (fromStyle && highlightColorId(fromStyle) !== 'yellow' ? fromStyle : null)
+    if (color) el.setAttribute('data-folio-hl', color)
+  }
+  for (const el of root.querySelectorAll('span')) {
+    const fromClass = [...el.classList].map((cls) => folioInkHex.get(cls)).find(Boolean)
+    const fromStyle = safeStyleColor(el.getAttribute('style'), 'color')
+    const color = fromClass ?? (fromStyle && textColorId(fromStyle) ? fromStyle : null)
+    if (color) el.setAttribute('data-folio-color', color)
+  }
+}
+
 export function asMarkdown(html: string) {
   // Use an inert template, never a live DOM or a detached document that can
   // start remote requests. Turndown only sees cleaned, inert elements.
@@ -199,6 +293,7 @@ export function asMarkdown(html: string) {
   // A heading is one line in Markdown.
   root.querySelectorAll('h1 br,h2 br,h3 br,h4 br,h5 br,h6 br').forEach((el) => el.replaceWith(' '))
   readGoogleDocs(root)
+  markInlineColors(root)
   // Google Docs puts everything it copies in a <b> that isn't bold.
   for (const el of root.querySelectorAll<HTMLElement>('b,strong'))
     if (/^(?:normal|400)$/.test(el.style.fontWeight)) el.replaceWith(...el.childNodes)
@@ -214,6 +309,14 @@ export function asMarkdown(html: string) {
       if ((key === 'class' && el.tagName === 'CODE') || (key === 'start' && el.tagName === 'OL')) continue
       if ((key === 'type' || key === 'checked') && el.tagName === 'INPUT') continue
       if (/^(?:align|colspan|rowspan)$/.test(key) && /^T[DH]$/.test(el.tagName)) continue
+      if (key === 'data-folio-hl' && el.tagName === 'MARK') continue
+      if (key === 'data-folio-color' && el.tagName === 'SPAN') continue
+      if (
+        key === 'align' &&
+        /^(?:DIV|P|H[1-6])$/.test(el.tagName) &&
+        /^(?:center|right)$/i.test(attr.value.trim())
+      )
+        continue
       if (
         (key === 'href' || key === 'src') &&
         !/^(?!(?:https?|mailto):)[a-z][\w+.\-]*:|^\/\/|[\u0000-\u001f]/i.test(attr.value.trim())
@@ -227,6 +330,7 @@ export function asMarkdown(html: string) {
     link.setAttribute('href', directAddress(link.getAttribute('href')!))
     linkFirstLine(link)
   }
+  wrapAligned(root)
   return markdown.turndown(root)
 }
 

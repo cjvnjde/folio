@@ -11,7 +11,19 @@ import { fillTitle, focusBlank } from './insert/blanks'
 import { buffer, exact, selection } from './text/buffer'
 import { newFirstLine } from './firstLine'
 import { foldMotion, FOLD_MOTION } from './folding/foldMotion'
-import { activeFormats, armLinkActions, currentBlock, formatSelection, isBlockType } from './typing/format'
+import {
+  activeColors,
+  activeFormats,
+  armLinkActions,
+  currentAlignment,
+  currentBlock,
+  formatColor,
+  formatSelection,
+  highlightColorFormat,
+  isAlignFormat,
+  isBlockType,
+  textColorFormat,
+} from './typing/format'
 import type { Patch } from '../markdown/passages'
 import type { MountedEditor } from './mount'
 import { coverOf } from './parts/fullView'
@@ -69,6 +81,7 @@ export function editorHandle(
     },
     inText,
     blockType: () => (inText() ? currentBlock(view.state) : null),
+    alignment: () => (inText() ? currentAlignment(view.state) : null),
     formats() {
       const cell = document.activeElement && cellFields.get(document.activeElement)
       if (cell) return activeFormats(cell.state)
@@ -76,18 +89,70 @@ export function editorHandle(
       if (!cells) return activeFormats(view.state)
       return cells.single ? activeFormats(view.state.update({ selection: cells.selection }).state) : []
     },
-    format(kind) {
+    colors() {
+      const cell = document.activeElement && cellFields.get(document.activeElement)
+      if (cell) return activeColors(cell.state)
+      const cells = selectedCells(view)
+      if (!cells) return activeColors(view.state)
+      return cells.single
+        ? activeColors(view.state.update({ selection: cells.selection }).state)
+        : { text: '', highlight: '' }
+    },
+    setTextColor(id) {
       const cell = document.activeElement && cellFields.get(document.activeElement)
       if (cell) {
-        if (isBlockType(kind)) return
+        cell.dispatch(formatColor(textColorFormat(cell.state, id)))
+        cell.focus()
+        return
+      }
+      const cells = selectedCells(view)
+      if (cells) {
+        if (!cells.single) return
+        const state = view.state.update({ selection: cells.selection }).state
+        const spec = formatColor(textColorFormat(state, id))
+        const ownEffects = spec.effects ? (Array.isArray(spec.effects) ? spec.effects : [spec.effects]) : []
+        view.dispatch({
+          ...spec,
+          scrollIntoView: false,
+          effects: [...ownEffects, view.scrollSnapshot()],
+        })
+      } else view.dispatch(formatColor(textColorFormat(view.state, id)))
+      view.focus()
+    },
+    setHighlightColor(id) {
+      const cell = document.activeElement && cellFields.get(document.activeElement)
+      if (cell) {
+        cell.dispatch(formatColor(highlightColorFormat(cell.state, id)))
+        cell.focus()
+        return
+      }
+      const cells = selectedCells(view)
+      if (cells) {
+        if (!cells.single) return
+        const state = view.state.update({ selection: cells.selection }).state
+        const spec = formatColor(highlightColorFormat(state, id))
+        const ownEffects = spec.effects ? (Array.isArray(spec.effects) ? spec.effects : [spec.effects]) : []
+        view.dispatch({
+          ...spec,
+          scrollIntoView: false,
+          effects: [...ownEffects, view.scrollSnapshot()],
+        })
+      } else view.dispatch(formatColor(highlightColorFormat(view.state, id)))
+      view.focus()
+    },
+    format(kind) {
+      const block = isBlockType(kind) || isAlignFormat(kind)
+      const cell = document.activeElement && cellFields.get(document.activeElement)
+      if (cell) {
+        if (block) return
         cell.dispatch(formatSelection(cell.state, kind))
         cell.focus()
         return
       }
-      if (isBlockType(kind) && !inText()) return
+      if (block && !inText()) return
       const cells = selectedCells(view)
       if (cells) {
-        if (!cells.single) return
+        if (!cells.single || isAlignFormat(kind)) return
         const state = view.state.update({ selection: cells.selection }).state
         const spec = formatSelection(state, kind)
         const ownEffects = spec.effects ? (Array.isArray(spec.effects) ? spec.effects : [spec.effects]) : []

@@ -2,6 +2,7 @@ import type { Quoted } from '../../markdown/passages'
 import type { Document, Entry } from '../../api'
 import { htmlImages } from '../../markdown/htmlImages'
 import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
+import { highlightColorId, safeStyleColor, textColorId } from '../../markdown/textColors'
 import { audioPath, canvasPath, sheetPath, textLook, videoPath } from '../../vault/fileTypes'
 import { isDictated } from '../../vault/dictated'
 import { decodeFragment, missing, nameFor } from '../../vault/links'
@@ -517,6 +518,29 @@ export function place(host: HTMLElement, source: string, ctx: Context, markdown:
     if (tag === 'details' && node.hasAttribute('open')) el.setAttribute('open', '')
     if (tag === 'ol' && /^-?\d{1,6}$/.test(node.getAttribute('start') ?? ''))
       el.setAttribute('start', node.getAttribute('start')!)
+    if (/^(?:div|p|h[1-6])$/.test(tag)) {
+      const align = node.getAttribute('align')?.trim().toLowerCase()
+      if (align && /^(?:left|center|right)$/.test(align)) {
+        el.dataset.align = align
+        el.style.textAlign = align
+      }
+    }
+    if (tag === 'span') {
+      const color = safeStyleColor(node.getAttribute('style'), 'color')
+      if (color) {
+        const id = textColorId(color)
+        if (id) el.classList.add(`folio-ink-${id}`)
+        else el.style.color = color
+      }
+    }
+    if (tag === 'mark') {
+      const bg = safeStyleColor(node.getAttribute('style'), 'background')
+      if (bg) {
+        const id = highlightColorId(bg)
+        if (id) el.classList.add(`folio-hl-${id}`)
+        else el.style.backgroundColor = bg
+      }
+    }
     if (tag === 'td' || tag === 'th') {
       const align = node.getAttribute('align')
       if (align && /^(left|center|right)$/.test(align)) el.style.textAlign = align

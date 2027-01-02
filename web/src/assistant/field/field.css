@@ -657,6 +657,37 @@ body:has(.folio-find:focus-within) :is(.ai-toolbar[role='group'], .typing-tools)
   height: 18px;
   background: var(--ai-edge);
 }
+/* Swatch drawer floating directly above the mobile typing bar while picking a color. */
+.typing-color-tray {
+  --ai-width: calc(100% - var(--ai-reserve, 0px));
+  position: absolute;
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + var(--keyboard, 0px) + 62px);
+  left: calc(var(--ai-width) / 2);
+  transform: translateX(-50%);
+  width: min(340px, var(--ai-width) - 24px);
+  padding: 12px;
+  border-radius: var(--corner-l);
+  background: var(--raised);
+  border: 1px solid var(--ai-edge);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  z-index: 6;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.typing-color-tray .color-row {
+  justify-items: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .typing-color-tray {
+    animation: folio-pop var(--smooth) var(--ease);
+  }
+}
+@container assistant (max-width: 580px) {
+  .typing-color-tray {
+    bottom: calc(max(9px, env(safe-area-inset-bottom)) + var(--keyboard, 0px) + 62px);
+  }
+}
 /* Takes the place of the chat bar on a touch screen, while its keyboard is open
    or text is selected. */
 .typing-tools {

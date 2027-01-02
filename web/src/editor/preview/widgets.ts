@@ -36,6 +36,7 @@ import { tableEditor } from '../tables/table'
 import { historyCommand, updatingTable } from '../tables/tableGrid'
 import type { EditorProps } from '../types'
 import type { OtherNotes } from '../views/views'
+import type { Alignment } from '../text/alignment'
 import type { Span } from '../text/textChanges'
 
 const cleanup = new WeakMap<HTMLElement, () => void>()
@@ -90,6 +91,8 @@ interface Description {
   caret: 'start' | 'end' | null
   /** How far the frames of collapsible blocks around it move it in. */
   inset: number
+  /** Alignment from an enclosing <div align="center|right"> wrapper. */
+  align?: Alignment
   /** The pictures of a gallery, by their place in its source. */
   pictures: Picture[]
   /** The file that an embed shows. */
@@ -118,6 +121,7 @@ export class Rendered extends WidgetType {
   readonly indent: number
   readonly caret: 'start' | 'end' | null
   readonly inset: number
+  readonly align?: Alignment
   readonly pictures: Picture[]
   readonly shows?: Embedded
   // Set by the widget that is drawn, and shared with every later one like it.
@@ -141,6 +145,7 @@ export class Rendered extends WidgetType {
     this.indent = description.indent
     this.caret = description.caret
     this.inset = description.inset
+    this.align = description.align
     this.pictures = description.pictures
     this.shows = description.shows
   }
@@ -160,6 +165,7 @@ export class Rendered extends WidgetType {
       this.selected === other.selected &&
       this.caret === other.caret &&
       this.open === other.open &&
+      this.align === other.align &&
       this.samePreview(other)
     )
   }
@@ -228,6 +234,8 @@ export class Rendered extends WidgetType {
   private markSelection(host: HTMLElement) {
     host.classList.toggle('fr-selected', this.selected !== null)
     host.classList.toggle('folio-view-open', this.open)
+    host.classList.toggle('folio-align-center', this.align === 'center')
+    host.classList.toggle('folio-align-right', this.align === 'right')
     host.classList.toggle('fr-caret-start', this.caret === 'start')
     host.classList.toggle('fr-caret-end', this.caret === 'end')
     placeCaret(host)

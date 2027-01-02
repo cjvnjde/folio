@@ -27,6 +27,7 @@ const text = {
   italic: { name: 'Italic', keys: ['Mod-i'] },
   underline: { name: 'Underline', keys: ['Mod-u'] },
   strike: { name: 'Strikethrough', keys: ['Mod-Shift-x'] },
+  highlight: { name: 'Highlight', keys: ['Mod-Shift-h'] },
   code: { name: 'Inline code', keys: ['Mod-`'] },
   link: { name: 'Link', keys: ['Mod-k'] },
 }
@@ -39,6 +40,9 @@ const blocks = {
   bullet: { name: 'Bulleted list', keys: ['Mod-Shift-8'] },
   task: { name: 'Checklist', keys: ['Mod-Shift-9'] },
   quote: { name: 'Quote', keys: ['Mod-Shift-.'] },
+  alignLeft: { name: 'Align left', keys: [] },
+  alignCenter: { name: 'Align center', keys: [] },
+  alignRight: { name: 'Align right', keys: [] },
   up: { name: 'Move up', keys: ['Alt-ArrowUp'] },
   down: { name: 'Move down', keys: ['Alt-ArrowDown'] },
   fold: { name: 'Collapse the section', keys: [onMac ? 'Mod-Alt-[' : 'Mod-Shift-['] },

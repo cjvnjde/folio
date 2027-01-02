@@ -14,7 +14,7 @@
   .ai-toolbar button {
     padding: 0 5px;
   }
-  .ai-toolbar button span {
+  .ai-toolbar button span:not(.color-glyph) {
     display: none;
   }
 }

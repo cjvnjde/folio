@@ -2,12 +2,13 @@ import { Language } from '@codemirror/language'
 import { commonmarkLanguage, markdown } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
 import type { Input, PartialParse } from '@lezer/common'
-import { GFM, type Line, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
+import { GFM, type DelimiterType, type Line, type MarkdownConfig, type MarkdownParser } from '@lezer/markdown'
 import { tags } from '@lezer/highlight'
 import { blankAt } from './blank'
 import { htmlLimit } from './htmlLimit'
 import { bodyStart, headerLimit } from './properties'
 import { tagAt } from './tags'
+import { matchColorSpanOpen, matchHighlightMarkOpen } from './textColors'
 
 // CommonMark HTML blocks end at the next blank line. A quoted srcdoc can
 // contain those, headings and even fences. Look ahead before consuming any
@@ -46,6 +47,8 @@ function frameEnd(input: Input, from: number, ticks: string) {
 
 const highlight = { resolve: 'Highlight', mark: 'HighlightMark' }
 const underline = { resolve: 'Underline', mark: 'UnderlineMark' }
+const textColor: DelimiterType = {}
+const highlightColor: DelimiterType = {}
 // Parse non-CommonMark spans in the Markdown parser so escaped markers,
 // examples in code fences and ordinary incomplete input stay literal.
 const extra: MarkdownConfig = {
@@ -74,6 +77,10 @@ const extra: MarkdownConfig = {
     { name: 'UnderlineMark', style: tags.processingInstruction },
     'Highlight',
     { name: 'HighlightMark', style: tags.processingInstruction },
+    'TextColor',
+    { name: 'TextColorMark', style: tags.processingInstruction },
+    'HighlightColor',
+    { name: 'HighlightColorMark', style: tags.processingInstruction },
   ],
   parseBlock: [
     {
@@ -154,6 +161,39 @@ const extra: MarkdownConfig = {
         if (char === 60) {
           if (cx.slice(pos, pos + 3) === '<u>') return cx.addDelimiter(underline, pos, pos + 3, true, false)
           if (cx.slice(pos, pos + 4) === '</u>') return cx.addDelimiter(underline, pos, pos + 4, false, true)
+          const ahead = cx.slice(pos, Math.min(cx.end, pos + 96))
+          const spanOpen = matchColorSpanOpen(ahead)
+          if (spanOpen) return cx.addDelimiter(textColor, pos, pos + spanOpen.length, true, false)
+          if (ahead.slice(0, 7).toLowerCase() === '</span>') {
+            const open = cx.findOpeningDelimiter(textColor)
+            if (open !== null) {
+              const start = cx.getDelimiterAt(open)!
+              const content = cx.takeContent(open)
+              return cx.addElement(
+                cx.elt('TextColor', start.from, pos + 7, [
+                  cx.elt('TextColorMark', start.from, start.to),
+                  ...content,
+                  cx.elt('TextColorMark', pos, pos + 7),
+                ]),
+              )
+            }
+          }
+          const markOpen = matchHighlightMarkOpen(ahead)
+          if (markOpen) return cx.addDelimiter(highlightColor, pos, pos + markOpen.length, true, false)
+          if (ahead.slice(0, 7).toLowerCase() === '</mark>') {
+            const open = cx.findOpeningDelimiter(highlightColor)
+            if (open !== null) {
+              const start = cx.getDelimiterAt(open)!
+              const content = cx.takeContent(open)
+              return cx.addElement(
+                cx.elt('HighlightColor', start.from, pos + 7, [
+                  cx.elt('HighlightColorMark', start.from, start.to),
+                  ...content,
+                  cx.elt('HighlightColorMark', pos, pos + 7),
+                ]),
+              )
+            }
+          }
         }
         if (
           char !== 91 &&

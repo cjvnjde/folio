@@ -1,6 +1,6 @@
 import { calloutStyle, calloutTypes } from '../marks/callouts'
 import type { BlockKind } from '../types'
-import type { TextBlock } from '../typing/format'
+import type { AlignFormat, TextBlock } from '../typing/format'
 import type { IconName } from '../parts/icons'
 
 export interface Block<Action> {
@@ -22,6 +22,12 @@ export const textBlocks: Block<TextBlock>[] = [
   { action: 'number', label: 'Numbered list', icon: 'numbers', aliases: 'ol ordered' },
   { action: 'task', label: 'Checklist', icon: 'checklist', aliases: 'todo to-do task check' },
   { action: 'quote', label: 'Quote', icon: 'quote', aliases: 'blockquote citation' },
+]
+
+export const alignBlocks: Block<AlignFormat>[] = [
+  { action: 'alignLeft', label: 'Align left', icon: 'alignLeft', aliases: 'left align' },
+  { action: 'alignCenter', label: 'Align center', icon: 'alignCenter', aliases: 'center middle align' },
+  { action: 'alignRight', label: 'Align right', icon: 'alignRight', aliases: 'right align' },
 ]
 
 const others: Block<BlockKind>[] = [
