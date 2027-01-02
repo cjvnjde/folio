@@ -51,6 +51,8 @@ export interface Choice {
   /** The label can be a sentence. It is cut before the hint is. */
   long?: boolean
   hint?: string
+  /** Other words that find this command when typed. */
+  aliases?: string[]
   /** The assistant is at work there. */
   works?: boolean
   /** The owner hid this file. */
@@ -276,6 +278,7 @@ export function commandChoices(
       label: 'From device',
       whole: true,
       hint: 'Upload to vault and attach',
+      aliases: ['file'],
       choose: actions.upload,
     },
     model &&
@@ -291,6 +294,7 @@ export function commandChoices(
         icon: Brain,
         label: 'Effort',
         hint: model.use.effort ?? 'Default',
+        aliases: ['thinking'],
         submenu: true,
         choose: () => actions.open('effort'),
       },
@@ -298,6 +302,7 @@ export function commandChoices(
       icon: MessageSquarePlus,
       label: 'New chat',
       hint: 'Start fresh',
+      aliases: ['clear'],
       choose: actions.newChat,
     },
   ]
@@ -344,11 +349,13 @@ export function skillChoices(
     .map(({ choice }, index) => ({ ...choice, apart: !index }))
 }
 
-/** The choices with what is typed in their name, or for commands at the start of their hint. */
+/** The choices with what is typed in their name, in an alias, or for commands at the start of their hint. */
 export function matching(choices: Choice[], query: string, hints = false) {
   const needle = query.toLowerCase()
   return choices.filter(
-    ({ label, hint }) =>
-      label.toLowerCase().includes(needle) || (hints && hint?.toLowerCase().startsWith(needle)),
+    ({ label, hint, aliases }) =>
+      label.toLowerCase().includes(needle) ||
+      aliases?.some((alias) => alias.toLowerCase().startsWith(needle)) ||
+      (hints && hint?.toLowerCase().startsWith(needle)),
   )
 }

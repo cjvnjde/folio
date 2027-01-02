@@ -155,14 +155,33 @@ it('offers only the commands a prompt has a use for', () => {
   ])
 })
 
-it('finds a command by its name or by the start of its hint', () => {
-  const choice = (label: string, hint: string) => ({ icon: vi.fn() as never, label, hint, choose() {} })
-  const commands = [choice('Model', 'openai/gpt'), choice('New chat', 'Start fresh')]
+it('finds a command by its name, an alias, or the start of its hint', () => {
+  const choice = (label: string, hint: string, aliases?: string[]) => ({
+    icon: vi.fn() as never,
+    label,
+    hint,
+    aliases,
+    choose() {},
+  })
+  const commands = [
+    choice('From device', 'Upload to vault and attach', ['file']),
+    choice('Model', 'openai/gpt'),
+    choice('Effort', 'Default', ['thinking']),
+    choice('New chat', 'Start fresh', ['clear']),
+  ]
   const labels = (query: string, hints?: boolean) => matching(commands, query, hints).map((c) => c.label)
   expect(labels('CHAT', true)).toEqual(['New chat'])
   expect(labels('open', true)).toEqual(['Model'])
   expect(labels('fresh', true)).toEqual([])
   expect(labels('open')).toEqual([])
+  expect(labels('file', true)).toEqual(['From device'])
+  expect(labels('FILE', true)).toEqual(['From device'])
+  expect(labels('clear', true)).toEqual(['New chat'])
+  expect(labels('think', true)).toEqual(['Effort'])
+  expect(labels('thinking', true)).toEqual(['Effort'])
+  // Aliases match from the start, not inside a word.
+  expect(labels('ear', true)).toEqual([])
+  expect(labels('king', true)).toEqual([])
 })
 
 it('finds skills directly under "/" without a /skills command, ranking in-scope skills first', () => {

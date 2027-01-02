@@ -346,6 +346,30 @@ it('has no /skills command wrapper when none is saved', async () => {
   expect(offered()).toEqual([])
 })
 
+it('matches command aliases without showing them as separate menu items', async () => {
+  const { book, host, type, press, offered } = await prompt()
+  await type('/')
+  expect(offered()).toEqual(['From vault', 'From device', 'Model', 'Effort', 'New chat'])
+  await type('file')
+  expect(offered()).toEqual(['From device'])
+  const chooser = host.querySelector<HTMLInputElement>('[type=file][multiple]')!
+  const click = vi.spyOn(chooser, 'click').mockImplementation(() => {})
+  await press('Enter')
+  expect(click).toHaveBeenCalledOnce()
+
+  await type('/thinking')
+  expect(offered()).toEqual(['Effort'])
+  await press('Enter')
+  expect(offered()).toEqual(['Default', 'low'])
+  await press('Escape')
+
+  await act(async () => book.set('page', { conversationId: 'c' }))
+  await type('/clear')
+  expect(offered()).toEqual(['New chat'])
+  await press('Enter')
+  expect(book.get('page').conversationId).not.toBe('c')
+})
+
 it('takes the next message while an answer is on its way', async () => {
   const { book, host, type, press, draft, offered, button, submit } = await prompt()
   const hint = () => host.querySelector('.cm-placeholder')?.textContent

@@ -162,15 +162,16 @@ The arrows beside “2 of 2” switch between the versions, each with the messag
 
 ## Models and commands
 
-Click the model in the header to change it or its thinking level for your next messages. Beside a note, the choice counts for all chats of this note. [Comments](comments.md) always use the default model. The list has the models that you [turned on](set-up.md#3-choose-models).
+Click the model in the header to change it or its thinking level for your next messages. Beside a note, it counts for all its chats. [Comments](comments.md) always use the default model. The list has the models you [turned on](set-up.md#3-choose-models).
 
 Type `/` for commands and your [skills](skills.md):
 
 | Command | What it does |
 | --- | --- |
-| `/new` | Starts a new chat. The earlier ones of a note are in the menu of the title |
+| `/new`, `/clear` | Starts a new chat (earlier ones are in the title menu) |
 | `/model` | Changes the model |
-| `/effort` | Changes how long the model thinks |
+| `/effort`, `/thinking` | Changes how long the model thinks |
+| `/file` | Adds a file from your device |
 
 ## Long chats
 
