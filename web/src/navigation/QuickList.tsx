@@ -39,6 +39,7 @@ export const QuickList = memo(function QuickList({
   starts,
   entries,
   active,
+  focusedId,
   tree,
   vault,
   pinned,
@@ -57,6 +58,7 @@ export const QuickList = memo(function QuickList({
   /** Without any, the list is not there at all. */
   entries: Entry[]
   active: string
+  focusedId?: string
   tree: Tree
   vault: Pick<Vault, 'online' | 'assetURL' | 'read' | 'move'>
   pinned: ReadonlySet<string>
@@ -216,6 +218,7 @@ export const QuickList = memo(function QuickList({
             projects={tree.projects}
             hidden={tree.hidden}
             pinned={pinned}
+            focusedId={focusedId}
             purpose={purpose}
             actions={{
               ...actions,

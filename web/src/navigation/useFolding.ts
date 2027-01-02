@@ -9,7 +9,7 @@ interface Going {
   /** Entries that were hidden. */
   rows: Set<string>
 }
-type State = { tree: Tree; expanded: Set<string> }
+type State = { tree: Tree; expanded: Set<string>; root: string }
 
 const nothing: Going = { folders: new Set(), rows: new Set() }
 // More rows that come or go in different places at once than this don't move.
@@ -66,12 +66,14 @@ export function useFolding(
   tree: Tree,
   expanded: Set<string>,
   scrolled: RefObject<boolean>,
+  scope = '',
 ) {
-  const [last, setLast] = useState<State>({ tree, expanded })
+  const [last, setLast] = useState<State>({ tree, expanded, root: scope })
   const [going, setGoing] = useState(nothing)
-  if (last.tree !== tree || last.expanded !== expanded) {
-    setLast({ tree, expanded })
-    if (!isStill()) setGoing(whatGoes(going, last, { tree, expanded }))
+  if (last.tree !== tree || last.expanded !== expanded || last.root !== scope) {
+    setLast({ tree, expanded, root: scope })
+    if (last.root !== scope || isStill()) setGoing(nothing)
+    else setGoing(whatGoes(going, last, { tree, expanded, root: scope }))
   }
 
   // The folders around the open note open while the app starts, before anyone sees the tree.
@@ -86,10 +88,17 @@ export function useFolding(
   const drawn = useRef<State>(last)
   useLayoutEffect(() => {
     const before = drawn.current
-    drawn.current = { tree, expanded }
+    drawn.current = { tree, expanded, root: scope }
     const jumped = scrolled.current
     scrolled.current = false
-    if ((before.tree === tree && before.expanded === expanded) || !seen.current || jumped || isStill()) return
+    if (
+      before.root !== scope ||
+      (before.tree === tree && before.expanded === expanded) ||
+      !seen.current ||
+      jumped ||
+      isStill()
+    )
+      return
     const comes = (id: string) =>
       hasRow(tree, { id }) && before.tree.byId.has(id) && !hasRow(before.tree, { id })
     const parts = new Map<HTMLElement, boolean>()
@@ -106,7 +115,7 @@ export function useFolding(
       }
     }
     if (parts.size <= most) for (const [element, coming] of parts) fold(element, coming)
-  }, [root, tree, expanded, going, scrolled])
+  }, [root, tree, expanded, going, scrolled, scope])
 
   useEffect(() => {
     if (going === nothing) return

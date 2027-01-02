@@ -115,36 +115,38 @@ export const TreeRow = memo(function TreeRow({
           <span className="fn-label">{title}</span>
           {folder && (
             <span className="fn-item-actions">
-              {project && (
+              <span className="fn-item-actions-inner">
+                {project && (
+                  <button
+                    type="button"
+                    className="icon fn-add fn-project"
+                    aria-label={`Project note of ${title}`}
+                    title="Project note"
+                    tabIndex={tabStop ? 0 : -1}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      events.openNote(project.id)
+                    }}
+                  >
+                    <NotebookText size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="icon fn-add fn-project"
-                  aria-label={`Project note of ${title}`}
-                  title="Project note"
+                  className="icon fn-add"
+                  aria-label={`New note in ${title}`}
+                  title="New note"
                   tabIndex={tabStop ? 0 : -1}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
                     event.stopPropagation()
-                    events.openNote(project.id)
+                    events.newNote(entry)
                   }}
                 >
-                  <NotebookText size={14} />
+                  <Plus size={14} />
                 </button>
-              )}
-              <button
-                type="button"
-                className="icon fn-add"
-                aria-label={`New note in ${title}`}
-                title="New note"
-                tabIndex={tabStop ? 0 : -1}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  events.newNote(entry)
-                }}
-              >
-                <Plus size={14} />
-              </button>
+              </span>
             </span>
           )}
         </>

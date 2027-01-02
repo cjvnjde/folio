@@ -880,3 +880,227 @@ it('marks levels, active branch guides, sibling spacers and row actions in neste
   expect(row('English/Words').dataset.actions).toBeUndefined()
   unmount()
 })
+
+describe('focusing a folder (temporary tree root)', () => {
+  const folder = (path: string, id = path): Entry => ({ ...note(path), id, kind: 'folder' })
+  const deepEntries = () => [
+    folder('Work'),
+    folder('Work/Platform'),
+    folder('Work/Platform/Search'),
+    folder('Work/Platform/Search/Ranking'),
+    note('Work/Platform/Search/Ranking/Project.md'),
+    note('Work/Platform/Search/Ranking/Hybrid.md'),
+    folder('Work/Platform/Search/Ranking/Benchmarks'),
+    note('Work/Platform/Search/Ranking/Benchmarks/Recall.md'),
+    folder('Work/Empty'),
+    folder('Personal'),
+    note('Personal/Diary.md'),
+  ]
+  const treeIds = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLElement>('.fn-tree [data-entry]')].map((el) => el.dataset.entry)
+  const treeRow = (host: HTMLElement, id: string) =>
+    host.querySelector<HTMLElement>(`.fn-tree [data-entry="${id}"]`)
+
+  it('focuses a folder from the context menu, resets levels, and navigates via the scope bar', async () => {
+    const entries = deepEntries()
+    for (const id of [
+      'Work',
+      'Work/Platform',
+      'Work/Platform/Search',
+      'Work/Platform/Search/Ranking',
+      'Work/Platform/Search/Ranking/Benchmarks',
+    ])
+      keepState(`folder:${id}`, true)
+    const onOpen = vi.fn()
+    const { host, unmount } = render(
+      navigation({ ...vault, entries }, { active: 'Work/Platform/Search/Ranking/Hybrid.md', onOpen }),
+    )
+
+    // No extra hover focus button is added on folder rows; drill-in lives in the context menu.
+    expect(treeRow(host, 'Work/Platform/Search/Ranking')!.dataset.actions).toBe('2')
+    await choose(treeRow(host, 'Work/Platform/Search/Ranking')!, 'Focus folder')
+
+    // Only children of the focused folder are rendered, reset to level 1.
+    expect(treeIds(host)).toEqual([
+      'Work/Platform/Search/Ranking/Benchmarks',
+      'Work/Platform/Search/Ranking/Benchmarks/Recall.md',
+      'Work/Platform/Search/Ranking/Hybrid.md',
+    ])
+    expect(treeRow(host, 'Work/Platform/Search/Ranking/Benchmarks')!.style.getPropertyValue('--level')).toBe(
+      '1',
+    )
+    expect(
+      treeRow(host, 'Work/Platform/Search/Ranking/Benchmarks/Recall.md')!.style.getPropertyValue('--level'),
+    ).toBe('2')
+
+    // Scope header shows vault root, collapsed middle menu, immediate parent, title, project note, and exit.
+    const scope = host.querySelector<HTMLElement>('.fn-scope-bar')!
+    expect(scope).not.toBeNull()
+    expect(scope.querySelector('.fn-scope-title-text')?.textContent).toBe('Ranking')
+    expect(scope.textContent).toContain('Notes')
+    expect(scope.textContent).toContain('Search')
+    expect(button(scope, 'Show all files')).toBeDefined()
+
+    // Project note button in the scope bar opens the focused folder's Project.md.
+    act(() => button(scope, 'Project note of Ranking').click())
+    expect(onOpen).toHaveBeenLastCalledWith('Work/Platform/Search/Ranking/Project.md')
+
+    // Overflow ellipsis menu jumps directly to a skipped middle ancestor ("Platform").
+    await act(async () => button(scope, 'Parent folders').click())
+    const parentMenu = document.querySelector<HTMLElement>('[aria-label="Parent folders"][role="menu"]')!
+    const items = [...parentMenu.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items.map((el) => el.textContent.trim())).toEqual(['Work', 'Platform'])
+    await act(async () => items[1].click())
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Platform')
+    expect(treeIds(host)).toContain('Work/Platform/Search')
+
+    // Up button steps to depth 1 ("Work"), where the redundant × exit button is omitted.
+    act(() => button(host, 'Up to Work').click())
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Work')
+    expect(button(host.querySelector<HTMLElement>('.fn-scope-bar')!, 'Show all files')).toBeUndefined()
+
+    // Back button exits to full vault root and restores keyboard focus to the exited folder.
+    act(() => button(host, 'Back to Notes').click())
+    expect(host.querySelector('.fn-scope-bar')).toBeNull()
+    expect(treeIds(host)).toContain('Personal')
+    expect(document.activeElement).toBe(treeRow(host, 'Work'))
+    unmount()
+  })
+
+  it('creates new notes and folders inside the focused folder and scopes Collapse all', async () => {
+    const entries = deepEntries()
+    for (const id of ['Work', 'Work/Platform', 'Work/Platform/Search', 'Personal'])
+      keepState(`folder:${id}`, true)
+    const ref = createRef<NavigationHandle>()
+    const { host, unmount } = render(navigation({ ...vault, entries }, { ref }))
+    calls.create.mockClear()
+
+    await choose(treeRow(host, 'Work/Platform')!, 'Focus folder')
+    await act(async () => button(host, 'New note in Platform').click())
+    expect(calls.create).toHaveBeenLastCalledWith('Work/Platform/Untitled.md', 'note', '')
+
+    // Global New note shortcut (via ref.create) also targets the focused folder.
+    await act(async () => ref.current!.create('note'))
+    expect(calls.create).toHaveBeenLastCalledWith('Work/Platform/Untitled.md', 'note', '')
+
+    // Collapse all collapses folders inside Platform while keeping Personal open outside.
+    await act(async () => button(host, 'File options').click())
+    const menuItems = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    const collapseAll = menuItems.find((el) => el.textContent.trim() === 'Collapse all')!
+    await act(async () => collapseAll.click())
+    expect(treeRow(host, 'Work/Platform/Search')!.ariaExpanded).toBe('false')
+    // Exit focus via File options -> Show all files; Personal is still expanded.
+    await act(async () => button(host, 'File options').click())
+    const showAll = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (el) => el.textContent.trim() === 'Show all files',
+    )!
+    await act(async () => showAll.click())
+    expect(treeRow(host, 'Personal')!.ariaExpanded).toBe('true')
+    unmount()
+  })
+
+  it('supports keyboard drill-in/up, empty state, and drags out onto scope breadcrumbs', async () => {
+    const entries = deepEntries()
+    keepState('folder:Work', true)
+    const { host, unmount } = render(navigation({ ...vault, entries }))
+    calls.move.mockClear()
+
+    // Alt+ArrowRight drills into Empty folder and shows scoped empty message.
+    act(() => treeRow(host, 'Work/Empty')!.focus())
+    act(() => {
+      treeRow(host, 'Work/Empty')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+      )
+    })
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Empty')
+    expect(host.querySelector('.fn-tree-empty')?.textContent).toBe('This folder is empty')
+    expect(document.activeElement).toBe(host.querySelector('.fn-scope-back'))
+
+    // Step up to Work, then drill into Platform and drag Search onto the Vault crumb.
+    act(() => button(host, 'Up to Work').click())
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Work')
+    // Alt+ArrowLeft steps back out to vault root.
+    act(() => treeRow(host, 'Work/Platform')!.focus())
+    act(() => {
+      treeRow(host, 'Work/Platform')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+      )
+    })
+    expect(host.querySelector('.fn-scope-bar')).toBeNull()
+
+    // Drill into Work/Platform via Alt+Click and drag Search onto the Work breadcrumb.
+    act(() => {
+      treeRow(host, 'Work/Platform')!.dispatchEvent(new MouseEvent('click', { altKey: true, bubbles: true }))
+    })
+    const searchRow = treeRow(host, 'Work/Platform/Search')!
+    const workCrumb = host.querySelector<HTMLElement>('.fn-scope-trail [data-drop-folder="Work"]')!
+    let under: Element = searchRow
+    document.elementFromPoint = () => under
+    const point = (target: EventTarget, type: string, clientX: number) =>
+      act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, clientX, clientY: 5 }),
+        )
+      })
+    await point(searchRow, 'pointerdown', 5)
+    await point(document, 'pointermove', 40)
+    expect(host.querySelector('.fn-drop')?.textContent).toBe('Move to Platform')
+    under = workCrumb
+    await point(document, 'pointermove', 60)
+    expect(workCrumb.dataset.target).toBe('true')
+    await point(document, 'pointerup', 60)
+    expect(calls.move).toHaveBeenLastCalledWith('Work/Platform/Search', 'Work/Search')
+    unmount()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  })
+
+  it('follows renames by stable ID, steps up when deleted, and exits on explicit outside reveal', async () => {
+    const work = folder('Work', 'id-work')
+    const plat = folder('Work/Platform', 'id-plat')
+    const doc = { ...note('Work/Platform/Spec.md'), id: 'id-spec' }
+    const other = { ...note('Personal/Diary.md'), id: 'id-diary' }
+    const personal = folder('Personal', 'id-personal')
+    keepState('folder:id-work', true)
+    const ref = createRef<NavigationHandle>()
+    const initial = [work, plat, doc, personal, other]
+    const { host, rerender, unmount } = render(
+      navigation({ ...vault, entries: initial }, { active: 'id-spec', ref }),
+    )
+
+    await choose(treeRow(host, 'id-plat')!, 'Focus folder')
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Platform')
+
+    // Implicitly opening a note outside the focused folder keeps focus intact.
+    rerender(navigation({ ...vault, entries: initial }, { active: 'id-diary', ref }))
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Platform')
+
+    // Renaming the focused folder keeps focus on it by ID and updates the header.
+    const renamed = [
+      work,
+      { ...plat, path: 'Work/Core Infra' },
+      { ...doc, path: 'Work/Core Infra/Spec.md' },
+      personal,
+      other,
+    ]
+    rerender(navigation({ ...vault, entries: renamed }, { active: 'id-diary', ref }))
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Core Infra')
+
+    // Explicitly revealing a file outside exits focus and focuses that file.
+    act(() => ref.current!.reveal('Personal/Diary.md'))
+    expect(host.querySelector('.fn-scope-bar')).toBeNull()
+    expect(document.activeElement).toBe(treeRow(host, 'id-diary'))
+
+    // Focusing again and deleting the focused folder steps gracefully up to its parent ("Work").
+    await choose(treeRow(host, 'id-plat')!, 'Focus folder')
+    const deleted = [
+      work,
+      { ...plat, path: 'Work/Core Infra', deleted: true },
+      { ...doc, path: 'Work/Core Infra/Spec.md', deleted: true },
+      personal,
+      other,
+    ]
+    rerender(navigation({ ...vault, entries: deleted }, { active: 'id-diary', ref }))
+    expect(host.querySelector('.fn-scope-title-text')?.textContent).toBe('Work')
+    unmount()
+  })
+})

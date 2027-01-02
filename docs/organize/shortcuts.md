@@ -101,6 +101,8 @@ These work in a [PDF, a table, a sheet, a text file or a canvas](../ai/files.md)
 | --- | --- |
 | Up, Down, Home, End, or the first letters of a name | Go to a file |
 | Right, Left | Open or close a folder |
+| Alt+Right or Alt+Down | Focus the folder |
+| Alt+Left or Alt+Up | Go up to the parent folder |
 | Enter or Space | Open the file |
 | F2 | Rename |
 | Alt+M | Move |

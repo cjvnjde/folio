@@ -1,7 +1,16 @@
 import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs } from '@base-ui/react/tabs'
-import { Folder, MessageCircle, PanelLeftClose, Plus, Search, Trash2 } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Folder,
+  MessageCircle,
+  PanelLeftClose,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react'
 import type { ChatInfo, ChatKind, Entry } from '../api'
 import { ChatList } from '../chats/ChatList'
 import { ChatsMenu } from '../chats/ChatsMenu'
@@ -13,14 +22,16 @@ import { PurposeCard } from './PurposeCard'
 import { QuickList } from './QuickList'
 import { SyncButton } from './SyncButton'
 import { TrashDialog } from './TrashDialog'
-import { hasRow, organize, placed, withActive, type Sort } from './tree'
+import { hasRow, nearestVisibleFolder, organize, placed, withinFolder, withActive, type Sort } from './tree'
 import { TreeMenu } from './TreeMenu'
 import { useFileActions } from './useFileActions'
+import { useTreeScroll } from './useTreeScroll'
 import { useAppState } from '../sync/useAppState'
 import { useKeys } from '../ui/commands'
 import { useSlidingMark } from '../ui/useSlidingMark'
 import { useStableCallback } from '../ui/useStableCallback'
 import { home } from '../vault/address'
+import { label } from '../vault/titles'
 import '../ui/segments.css'
 import './navigation.css'
 
@@ -59,11 +70,37 @@ export default function Navigation({
   )
   const tree = useMemo(() => withActive(base, active), [base, active])
   const treeRef = useRef<TreeHandle>(null)
+  const filesShell = useRef<HTMLDivElement>(null)
   const files = useRef<HTMLDivElement>(null)
+  const treeWrap = useRef<HTMLDivElement>(null)
+  const [focusRoot, setFocusRoot] = useState<{ id: string; path: string }>({ id: '', path: '' })
+  const focused = focusRoot.id ? tree.byId.get(focusRoot.id) : undefined
+  const validFocus = focused?.kind === 'folder' && hasRow(tree, focused) ? focused : undefined
+  const rootFolder =
+    validFocus ??
+    (focusRoot.id
+      ? nearestVisibleFolder(
+          tree,
+          vault.entries.find(({ id }) => id === focusRoot.id)?.path ?? focusRoot.path,
+        )
+      : undefined)
+  const rootPath = rootFolder?.path ?? ''
+  if (focusRoot.id && (rootFolder?.id ?? '') !== focusRoot.id) {
+    setFocusRoot(rootFolder ? { id: rootFolder.id, path: rootFolder.path } : { id: '', path: '' })
+  } else if (validFocus && validFocus.path !== focusRoot.path) {
+    setFocusRoot({ id: validFocus.id, path: validFocus.path })
+  }
   const [chosen, show] = useAppState<View>('sidebar', (kept) => (kept === 'chats' ? kept : 'files'))
   const view = chats ? chosen : 'files'
   const tabs = useRef<HTMLDivElement>(null)
   useSlidingMark(tabs, view)
+  const { panToRow, nudge } = useTreeScroll({
+    view: files,
+    shell: filesShell,
+    treeWrap,
+    rootKey: rootFolder?.id ?? '',
+    shown: view === 'files',
+  })
   const [kind, setKind] = useAppState<ChatKind>('chats', (kept) =>
     kept === 'own' || kept === 'folder' || kept === 'note' ? kept : 'all',
   )
@@ -75,6 +112,11 @@ export default function Navigation({
     onShowTree()
     show('files')
   })
+  const focusFolder = useStableCallback((folderId: string) => {
+    if (!folderId) return setFocusRoot({ id: '', path: '' })
+    const entry = tree.byId.get(folderId)
+    if (entry?.kind === 'folder' && hasRow(tree, entry)) setFocusRoot({ id: entry.id, path: entry.path })
+  })
   const search = useCallback((tag?: string, query?: string) => setDialog({ type: 'search', tag, query }), [])
   const trashDialog = useCallback(() => setDialog({ type: 'trash' }), [])
   const closeDialog = useCallback(() => setDialog(undefined), [])
@@ -85,6 +127,7 @@ export default function Navigation({
     pins,
     treeRef,
     move: (entries) => setDialog({ type: 'move', entries }),
+    onFocusFolder: focusFolder,
     onNewChat: chats?.createInFolder,
     onOpen,
     onCreated,
@@ -92,6 +135,10 @@ export default function Navigation({
     onError,
   })
   const { create } = actions
+  const createInScope = useCallback(
+    (kind: 'note' | 'folder', parent?: string, name?: string) => create(kind, parent ?? rootPath, name),
+    [create, rootPath],
+  )
   const open = useStableCallback(onOpen)
   const dropNote = useStableCallback(onDropNote)
   const showError = useStableCallback(onError)
@@ -103,16 +150,19 @@ export default function Navigation({
     const entry = tree.paths.get(path)
     // Whoever looks for what they hid wants to see it. For the rest, its folder is enough.
     if (entry && !hasRow(tree, entry) && tree.hidden.get(entry.id)?.owner) showHidden(true)
+    if (rootPath && !withinFolder(path, rootPath)) setFocusRoot({ id: '', path: '' })
     showFiles()
+    if (rootPath && path === rootPath) {
+      files.current?.scrollTo?.({ top: 0, left: 0 })
+      return
+    }
     treeRef.current?.reveal(path)
   })
-  useImperativeHandle(ref, () => ({ search, trash: trashDialog, closeDialog, create, reveal }), [
-    search,
-    trashDialog,
-    closeDialog,
-    create,
-    reveal,
-  ])
+  useImperativeHandle(
+    ref,
+    () => ({ search, trash: trashDialog, closeDialog, create: createInScope, reveal }),
+    [search, trashDialog, closeDialog, createInScope, reveal],
+  )
 
   const { shown, titled } = useKeys()
   const name = session.vaultName
@@ -121,6 +171,7 @@ export default function Navigation({
   const recentList = useRef<HTMLDivElement>(null)
   const quick = {
     active,
+    focusedId: rootFolder?.id,
     tree,
     vault: treeVault,
     pinned: pins.pinned,
@@ -178,9 +229,9 @@ export default function Navigation({
             <>
               <button
                 className="icon"
-                title={titled('New note', 'create')}
-                aria-label="New note"
-                onClick={() => create('note')}
+                title={titled(rootFolder ? `New note in ${label(rootFolder)}` : 'New note', 'create')}
+                aria-label={rootFolder ? `New note in ${label(rootFolder)}` : 'New note'}
+                onClick={() => void createInScope('note')}
               >
                 <Plus size={18} />
               </button>
@@ -189,44 +240,76 @@ export default function Navigation({
                 onSort={setSort}
                 showsHidden={showsHidden}
                 showHidden={showHidden}
-                newFolder={() => void create('folder')}
+                newFolder={() => void createInScope('folder')}
                 reveal={activeEntry && (() => reveal(activeEntry.path))}
+                exitFocus={rootFolder && (() => focusFolder(''))}
                 collapse={() => treeRef.current?.collapse()}
               />
             </>
           )}
         </div>
-        <Tabs.Panel ref={files} className="fn-view" value="files" keepMounted tabIndex={undefined}>
-          <QuickList
-            {...quick}
-            box={pinnedList}
-            name="Pinned"
-            kept="showPinned"
-            starts
-            entries={pins.list}
-            onSort={pins.sort}
-          />
-          <QuickList
-            {...quick}
-            box={recentList}
-            name="Recent"
-            kept="recent"
-            starts={false}
-            entries={recent}
-          />
-          <FileTree
-            ref={treeRef}
-            tree={tree}
-            shown={view === 'files'}
-            vault={treeVault}
-            pinned={pins.pinned}
-            pinnedList={pinnedList}
-            active={active}
-            actions={actions}
-            onOpen={open}
-            onError={showError}
-            onDropNote={dropNote}
-          />
+        <Tabs.Panel ref={filesShell} className="fn-view-shell" value="files" keepMounted tabIndex={undefined}>
+          <div ref={files} className="fn-view fn-files-view">
+            <div className="fn-quick-stick">
+              <QuickList
+                {...quick}
+                box={pinnedList}
+                name="Pinned"
+                kept="showPinned"
+                starts
+                entries={pins.list}
+                onSort={pins.sort}
+              />
+              <QuickList
+                {...quick}
+                box={recentList}
+                name="Recent"
+                kept="recent"
+                starts={false}
+                entries={recent}
+              />
+            </div>
+            <FileTree
+              ref={treeRef}
+              tree={tree}
+              rootFolder={rootFolder}
+              vaultName={name}
+              shown={view === 'files'}
+              vault={treeVault}
+              pinned={pins.pinned}
+              pinnedList={pinnedList}
+              treeWrap={treeWrap}
+              active={active}
+              actions={actions}
+              onFocusFolder={focusFolder}
+              panToRow={panToRow}
+              onOpen={open}
+              onError={showError}
+              onDropNote={dropNote}
+            />
+          </div>
+          <div className="fn-edge fn-edge-left" aria-hidden="true" />
+          <div className="fn-edge fn-edge-right" aria-hidden="true" />
+          <button
+            type="button"
+            className="icon fn-nudge fn-nudge-left"
+            aria-label="Scroll tree left"
+            title="Scroll left"
+            tabIndex={-1}
+            onClick={() => nudge(-1)}
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon fn-nudge fn-nudge-right"
+            aria-label="Scroll tree right"
+            title="Scroll right"
+            tabIndex={-1}
+            onClick={() => nudge(1)}
+          >
+            <ChevronRight size={14} />
+          </button>
           <PurposeCard rows={files} tree={tree} read={vault.read} />
         </Tabs.Panel>
         {chats && (

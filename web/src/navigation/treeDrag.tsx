@@ -11,7 +11,11 @@ import { moveError, outermost, type Tree } from './tree'
 import type { NavigationProps } from './types'
 
 const rootId = 'vault-root'
+const folderPrefix = 'folder:'
 const editorId = 'editor'
+
+/** Whether a collision ID represents a tree row or breadcrumb drop folder. */
+export const isDropTarget = (tree: Tree, id: string) => tree.byId.has(id) || id.startsWith(folderPrefix)
 
 // Hit-test the painted row, not its unclipped scroll rect. Pointer coordinates
 // are viewport-relative even if the tree has auto-scrolled during the drag.
@@ -19,14 +23,19 @@ const collision: CollisionDetection = ({ pointerCoordinates }) => {
   if (!pointerCoordinates) return []
   const { x, y } = pointerCoordinates
   const target = document.elementFromPoint(x, y)
+  const dropFolder = target?.closest<HTMLElement>('[data-drop-folder]')
+  if (dropFolder) {
+    return [{ id: `${folderPrefix}${dropFolder.dataset.dropFolder ?? ''}` }]
+  }
   if (target?.closest('.fn-tree-wrap')) {
     return [{ id: target.closest<HTMLElement>('[data-entry]')?.dataset.entry ?? rootId }]
   }
   return target?.closest('.folio-editor') ? [{ id: editorId, data: pointerCoordinates }] : []
 }
 
-function destination(tree: Tree, id: string) {
-  if (id === rootId) return ''
+function destination(tree: Tree, id: string, rootPath: string) {
+  if (id === rootId) return rootPath
+  if (id.startsWith(folderPrefix)) return id.slice(folderPrefix.length)
   const item = tree.byId.get(id)
   if (item) return item.kind === 'folder' ? item.path : dirname(item.path)
 }
@@ -34,6 +43,7 @@ function destination(tree: Tree, id: string) {
 /** Moves entries by dragging them onto a folder, or into the open note as a link. */
 export function useTreeDrag({
   tree,
+  rootPath = '',
   move,
   expand,
   group,
@@ -42,6 +52,8 @@ export function useTreeDrag({
   onError,
 }: {
   tree: Tree
+  /** The folder currently shown as the tree root, or '' for the whole vault. */
+  rootPath?: string
   move: Vault['move']
   expand: (path: string) => void
   // The entries that go along with a dragged one.
@@ -53,7 +65,7 @@ export function useTreeDrag({
   const [over, setOver] = useState('')
   const entry = tree.byId.get(source)
   const moving = source ? outermost(group(source)) : []
-  const folder = destination(tree, over)
+  const folder = destination(tree, over, rootPath)
   const problem = folder === undefined ? undefined : moveError(tree, folder, moving)
   useEffect(() => {
     if (!folder || problem) return
@@ -83,7 +95,7 @@ export function useTreeDrag({
         if (item.kind === 'note') onDropNote(item, hit.data!.x, hit.data!.y)
         return
       }
-      const parent = destination(tree, String(hit.id))
+      const parent = destination(tree, String(hit.id), rootPath)
       if (parent === undefined) return
       const items = outermost(group(item.id)).filter((entry) => dirname(entry.path) !== parent)
       const error = moveError(tree, parent, items)
@@ -126,11 +138,11 @@ export function DragPreview({
   )
 }
 
-export function RootDrop({ active }: { active: boolean }) {
+export function RootDrop({ active, name }: { active: boolean; name?: string }) {
   const { setNodeRef } = useDroppable({ id: rootId })
   return (
     <div ref={setNodeRef} className="fn-drop" data-target={active || undefined}>
-      Move to vault root
+      {name ? `Move to ${name}` : 'Move to vault root'}
     </div>
   )
 }

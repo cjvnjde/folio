@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Eye,
   FolderPlus,
+  House,
 } from 'lucide-react'
 import { MenuChoice, MenuPopup, MenuRoot } from '../ui/MenuPopup'
 import type { Sort } from './tree'
@@ -25,6 +26,7 @@ export function TreeMenu({
   showHidden,
   newFolder,
   reveal,
+  exitFocus,
   collapse,
 }: {
   sort: Sort
@@ -34,6 +36,8 @@ export function TreeMenu({
   newFolder: () => void
   /** Shows the row of the file that is open. */
   reveal?: () => void
+  /** Returns to the full vault when focused on a folder. */
+  exitFocus?: () => void
   collapse: () => void
 }) {
   return (
@@ -52,6 +56,11 @@ export function TreeMenu({
         {reveal && (
           <Menu.Item onClick={reveal}>
             <Crosshair size={16} /> Reveal active file
+          </Menu.Item>
+        )}
+        {exitFocus && (
+          <Menu.Item onClick={exitFocus}>
+            <House size={16} /> Show all files
           </Menu.Item>
         )}
         <Menu.Separator />

@@ -19,6 +19,8 @@ import type { NavigationProps } from './types'
 export interface FileActions {
   open: (note: Entry) => void
   create: (kind: 'note' | 'folder', parent?: string, name?: string) => Promise<void>
+  /** Temporarily shows this folder as the root of the file tree. */
+  focus: (folder: Entry) => void
   /** Starts a new chat anchored to this folder, when AI chats are enabled. */
   newChat?: (folder: Entry) => void
   /** Creates the note at this path that makes its folder a project. */
@@ -45,6 +47,7 @@ export function useFileActions({
   pins,
   treeRef,
   move,
+  onFocusFolder,
   onNewChat,
   onOpen,
   onCreated,
@@ -57,11 +60,16 @@ export function useFileActions({
   pins: Pick<Pins, 'pin'>
   treeRef: RefObject<TreeHandle | null>
   move: FileActions['move']
+  onFocusFolder: (folderId: string) => void
   onNewChat?: (folderId: string) => void
 } & Pick<NavigationProps, 'onOpen' | 'onCreated' | 'onShowTree' | 'onError'>): FileActions {
   const pendingNames = useRef(new Set<string>())
   const actions = useStableCallbacks<Omit<FileActions, 'newChat'>>({
     open: (note) => onOpen(note.id),
+    focus(folder) {
+      onShowTree()
+      onFocusFolder(folder.id)
+    },
     async create(kind, parent = '', name = 'Untitled') {
       if (kind === 'folder') {
         onShowTree()

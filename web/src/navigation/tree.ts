@@ -310,8 +310,33 @@ export function rowPath(tree: Tree, path: string) {
 export const rowsIn = (tree: Tree, folder: string) =>
   tree.children.get(folder)?.filter((entry) => hasRow(tree, entry)) ?? []
 
-/** The entries whose folders are all open, from top to bottom. */
-export function visibleRows(tree: Tree, expanded: Set<string>) {
+/** Whether a path is strictly inside this folder (or anywhere in the vault when empty). */
+export const inFolder = (path: string, folder: string) => !folder || path.startsWith(folder + '/')
+
+/** Whether a path is this folder itself or inside it (or anywhere in the vault when empty). */
+export const withinFolder = (path: string, folder: string) =>
+  !folder || path === folder || path.startsWith(folder + '/')
+
+/** The folders from the root of the vault down to this path, inclusive. */
+export function ancestorsOf(tree: Tree, path: string) {
+  const chain: Entry[] = []
+  for (let at = path; at; at = dirname(at)) {
+    const entry = tree.paths.get(at)
+    if (entry) chain.push(entry)
+  }
+  return chain.reverse()
+}
+
+/** The closest visible ancestor folder of a path that still exists in the tree. */
+export function nearestVisibleFolder(tree: Tree, path: string) {
+  for (let at = dirname(path); at; at = dirname(at)) {
+    const entry = tree.paths.get(at)
+    if (entry?.kind === 'folder' && hasRow(tree, entry)) return entry
+  }
+}
+
+/** The entries whose folders are all open, from top to bottom, under `root`. */
+export function visibleRows(tree: Tree, expanded: Set<string>, root = '') {
   const rows: Row[] = []
   function walk(folder: string, level: number) {
     const entries = rowsIn(tree, folder)
@@ -320,6 +345,6 @@ export function visibleRows(tree: Tree, expanded: Set<string>) {
       if (entry.kind === 'folder' && expanded.has(entry.id)) walk(entry.path, level + 1)
     })
   }
-  walk('', 1)
+  walk(root, 1)
   return rows
 }

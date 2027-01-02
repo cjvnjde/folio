@@ -18,8 +18,19 @@ import { EntryMenu } from './EntryMenu'
 import { NameInput } from './NameInput'
 import { useHeldPurpose } from './PurposeCard'
 import { PressedRow, useRowTargets, type PressRow } from './rowDrag'
-import { hasRow, invalidParent, placed, rowPath, staysIfHidden, visibleRows, type Tree } from './tree'
-import { DragPreview, RootDrop, useTreeDrag } from './treeDrag'
+import { ScopeHeader } from './ScopeHeader'
+import {
+  ancestorsOf,
+  hasRow,
+  inFolder,
+  invalidParent,
+  placed,
+  rowPath,
+  staysIfHidden,
+  visibleRows,
+  type Tree,
+} from './tree'
+import { DragPreview, isDropTarget, RootDrop, useTreeDrag } from './treeDrag'
 import { arrowTarget, findTitle } from './treeKeys'
 import { TreeRow, type RowEvents } from './TreeRow'
 import type { NavigationProps } from './types'
@@ -51,6 +62,9 @@ export function useTreeVault({ loading, online, create, move, read, assetURL }: 
 interface TreeProps {
   ref?: Ref<TreeHandle>
   tree: Tree
+  /** The folder temporarily shown as the tree root, if any. */
+  rootFolder?: Entry
+  vaultName: string
   /** Rows can only be scrolled to while they are. */
   shown: boolean
   active: string
@@ -58,7 +72,11 @@ interface TreeProps {
   pinned: ReadonlySet<string>
   /** Where these are, above the tree. */
   pinnedList: RefObject<HTMLElement | null>
+  /** Wrapper observed for horizontal scroll measurements. */
+  treeWrap: RefObject<HTMLDivElement | null>
   actions: FileActions
+  onFocusFolder: (folderId: string) => void
+  panToRow: (row: HTMLElement | null | undefined) => void
   onOpen: NavigationProps['onOpen']
   onError: NavigationProps['onError']
   onDropNote: NavigationProps['onDropNote']
@@ -75,23 +93,32 @@ function isInView(row: Element | null | undefined) {
 export const FileTree = memo(function FileTree({
   ref,
   tree,
+  rootFolder,
+  vaultName,
   shown,
   active,
   vault,
   pinned,
   pinnedList,
+  treeWrap,
   actions,
+  onFocusFolder,
+  panToRow,
   onOpen,
   onError,
   onDropNote,
 }: TreeProps) {
   const root = useRef<HTMLDivElement>(null)
   const menuActions = useRef<ContextMenu.Root.Actions>(null)
+  const rootPath = rootFolder?.path ?? ''
+  const rootId = rootFolder?.id ?? ''
+  const ancestors = useMemo(() => (rootFolder ? ancestorsOf(tree, rootFolder.path) : []), [tree, rootFolder])
   const { expanded, expand, toggle, collapse } = useExpanded(tree)
-  const rows = useMemo(() => visibleRows(tree, expanded), [tree, expanded])
+  const rows = useMemo(() => visibleRows(tree, expanded, rootPath), [tree, expanded, rootPath])
   const { picked, group, ...picks } = usePicks(tree, rows, active)
   const drag = useTreeDrag({
     tree,
+    rootPath,
     move: vault.move,
     expand,
     group,
@@ -100,7 +127,7 @@ export const FileTree = memo(function FileTree({
     onDropNote,
     onError,
   })
-  const dragContext = useRowTargets(drag.context, (id) => tree.byId.has(id))
+  const dragContext = useRowTargets(drag.context, (id) => isDropTarget(tree, id))
   const pressRow = useRef<PressRow>(null)
   const [focus, setFocus] = useState('')
   const [editing, setEditing] = useState('')
@@ -113,6 +140,7 @@ export const FileTree = memo(function FileTree({
   const menuEntries = context ? group(context) : []
   const [reveal, setReveal] = useState<{ path: string; focus: boolean }>()
   const scrolled = useRef(false)
+  const previousRootId = useRef(rootId)
   const activePath = placed(tree, active)?.path
   // The row of the open note, and the folder whose vertical rail leads to it.
   const activeRowPath = activePath ? rowPath(tree, activePath) : ''
@@ -130,6 +158,21 @@ export const FileTree = memo(function FileTree({
   function rowElement(id: string) {
     return root.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`)
   }
+  // Keep keyboard focus anchored in the sidebar when drilling into or stepping out of a folder.
+  useLayoutEffect(() => {
+    const prev = previousRootId.current
+    if (prev === rootId) return
+    previousRootId.current = rootId
+    picks.clear()
+    if (reveal?.focus) return
+    const inSidebar = document.activeElement === document.body || !!document.activeElement?.closest('.fn-nav')
+    if (!shown || !inSidebar) return
+    const target =
+      (prev && rowElement(prev)) ||
+      (rows[0] && rowElement(rows[0].entry.id)) ||
+      root.current?.closest('.fn-view')?.querySelector<HTMLElement>('.fn-scope-back')
+    target?.focus({ preventScroll: true })
+  }, [rootId, shown, rows, picks, reveal])
   useLayoutEffect(() => {
     if (activePath) setReveal({ path: activePath, focus: false })
   }, [activePath])
@@ -137,7 +180,7 @@ export const FileTree = memo(function FileTree({
     if (!reveal || !shown) return
     // What is hidden has no row, and the folder around it is shown in its place.
     const path = rowPath(tree, reveal.path)
-    if (!path) return setReveal(undefined)
+    if (!path || (rootPath && !inFolder(path, rootPath))) return setReveal(undefined)
     const row = rows.find(({ entry }) => entry.path === path)
     if (!row) return expand(dirname(path))
     const item = rowElement(row.entry.id)!
@@ -146,31 +189,38 @@ export const FileTree = memo(function FileTree({
     if (reveal.focus || !isInView(pinnedList.current?.querySelector('[aria-current]'))) {
       const { top } = item.getBoundingClientRect()
       item.scrollIntoView({ block: 'nearest' })
+      panToRow(item)
       scrolled.current = item.getBoundingClientRect().top !== top
     }
     setReveal(undefined)
-  }, [reveal, shown, rows, tree, expand, pinnedList])
-  const going = useFolding(root, tree, expanded, scrolled)
+  }, [reveal, shown, rows, tree, rootPath, expand, pinnedList, panToRow])
+  useLayoutEffect(() => {
+    if (editing) panToRow(rowElement(editing))
+  }, [editing, panToRow])
+  useLayoutEffect(() => {
+    if (draft) panToRow(root.current?.querySelector<HTMLElement>('.fn-item:has(.fn-rename)'))
+  }, [draft, panToRow])
+  const going = useFolding(root, tree, expanded, scrolled, rootPath)
   useImperativeHandle(
     ref,
     () => ({
       reveal(path, focus = true) {
         // A folder opens, also for an attachment in it, but not only because its project note is
         // looked for.
-        if (tree.paths.get(path)?.kind !== 'note') expand(path)
+        if (tree.paths.get(path)?.kind !== 'note' && path !== rootPath) expand(path)
         setReveal({ path, focus })
       },
-      collapse,
+      collapse: () => collapse(rootPath),
       rename(entry) {
-        expand(dirname(entry.path))
+        if (dirname(entry.path) !== rootPath) expand(dirname(entry.path))
         setEditing(entry.id)
       },
       newFolder(parent) {
-        expand(parent)
+        if (parent && parent !== rootPath) expand(parent)
         setDraft({ parent, id: ++draftId.current })
       },
     }),
-    [tree, expand, collapse],
+    [tree, rootPath, expand, collapse],
   )
 
   // The focus goes on to another row when this one goes with these entries.
@@ -194,11 +244,16 @@ export const FileTree = memo(function FileTree({
     if (entry.kind === 'folder') toggle(entry)
     else onOpen(entry.id)
   }
-  // Cmd/Ctrl-click toggles an entry, Shift-click selects a range and a plain
-  // click opens the entry as before and clears the selection.
+  // Cmd/Ctrl-click toggles an entry, Shift-click selects a range, Alt-click focuses
+  // a folder, and a plain click opens the entry as before and clears the selection.
   function click(event: MouseEvent, entry: Entry) {
     if (event.metaKey || event.ctrlKey) return picks.toggle(entry.id)
     if (event.shiftKey) return picks.pickTo(rowIndex(entry.id))
+    if (event.altKey && entry.kind === 'folder') {
+      picks.clear()
+      onFocusFolder(entry.id)
+      return
+    }
     picks.start(entry.id)
     activate(entry)
   }
@@ -215,9 +270,19 @@ export const FileTree = memo(function FileTree({
       picks.pickAll()
       return true
     }
-    if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyM') {
-      actions.move(group(entry.id))
-      return true
+    if (event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (event.code === 'KeyM') {
+        actions.move(group(entry.id))
+        return true
+      }
+      if ((event.key === 'ArrowRight' || event.key === 'ArrowDown') && entry.kind === 'folder') {
+        onFocusFolder(entry.id)
+        return true
+      }
+      if ((event.key === 'ArrowLeft' || event.key === 'ArrowUp') && rootFolder) {
+        onFocusFolder(ancestors.at(-2)?.id ?? '')
+        return true
+      }
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return false
     if (menuKey(event)) return true
@@ -245,7 +310,9 @@ export const FileTree = memo(function FileTree({
     if (next === undefined) return false
     if (next === 'toggle') toggle(entry)
     else if (next !== index && rows[next]) {
-      rowElement(rows[next].entry.id)?.focus()
+      const target = rowElement(rows[next].entry.id)
+      target?.focus()
+      panToRow(target)
       if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown'))
         picks.pickAlong(index, next)
     }
@@ -357,10 +424,24 @@ export const FileTree = memo(function FileTree({
     })
   }
 
+  const rootProject = rootFolder ? tree.projects.get(rootFolder.path) : undefined
   return (
     <DndContext {...dragContext}>
       <PressedRow ref={pressRow} />
-      <div className="fn-tree-wrap" onPointerDownCapture={hold}>
+      {rootFolder && (
+        <ScopeHeader
+          vaultName={vaultName}
+          ancestors={ancestors}
+          project={rootProject}
+          image={pageIcon(tree.paths, rootProject ?? rootFolder)}
+          vault={vault}
+          activeProject={!!rootProject && active === rootProject.id}
+          dropTarget={drag.entry ? drag.target : undefined}
+          onFocus={onFocusFolder}
+          onOpenProject={onOpen}
+        />
+      )}
+      <div ref={treeWrap} className="fn-tree-wrap" onPointerDownCapture={hold}>
         <RowMenu
           list={root}
           row="entry"
@@ -383,6 +464,7 @@ export const FileTree = memo(function FileTree({
                 projects={tree.projects}
                 hidden={tree.hidden}
                 pinned={pinned}
+                focusedId={rootId}
                 purpose={purpose}
                 actions={{
                   ...actions,
@@ -398,11 +480,17 @@ export const FileTree = memo(function FileTree({
           aria-multiselectable={empty ? undefined : true}
           aria-label="Files"
         >
-          {empty && <p className="fn-tree-empty">{vault.loading ? 'Loading files…' : 'No files yet'}</p>}
-          {draft?.parent === '' && placeholder(1)}
-          {draw('', 1)}
+          {empty && (
+            <p className="fn-tree-empty">
+              {vault.loading ? 'Loading files…' : rootFolder ? 'This folder is empty' : 'No files yet'}
+            </p>
+          )}
+          {draft?.parent === rootPath && placeholder(1)}
+          {draw(rootPath, 1)}
         </RowMenu>
-        {drag.entry && <RootDrop active={drag.target === ''} />}
+        {drag.entry && (
+          <RootDrop active={drag.target === rootPath} name={rootFolder ? label(rootFolder) : undefined} />
+        )}
       </div>
       <DragPreview drag={drag} />
     </DndContext>

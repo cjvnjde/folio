@@ -3,7 +3,7 @@ import type { Entry } from '../api'
 import { keepState, readState, stateEntries, watchState } from '../sync/appState'
 import { useStableCallback } from '../ui/useStableCallback'
 import { dirname } from '../vault/paths'
-import type { Tree } from './tree'
+import { inFolder, type Tree } from './tree'
 
 const under = 'folder:'
 
@@ -53,6 +53,19 @@ export function useExpanded(tree: Tree) {
       }),
     [],
   )
-  const collapse = useCallback(() => setExpanded(new Set()), [])
+  // Collapses every folder, or only those inside a focused folder.
+  const collapse = useStableCallback((root: string = '') =>
+    setExpanded((previous) => {
+      if (!root) return previous.size ? new Set() : previous
+      let changed = false
+      const next = new Set<string>()
+      for (const id of previous) {
+        const entry = tree.byId.get(id)
+        if (entry && inFolder(entry.path, root)) changed = true
+        else next.add(id)
+      }
+      return changed ? next : previous
+    }),
+  )
   return { expanded, expand, toggle, collapse }
 }

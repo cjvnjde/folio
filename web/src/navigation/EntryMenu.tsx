@@ -7,6 +7,7 @@ import {
   EyeOff,
   FilePlus2,
   FileX,
+  Focus,
   FolderDot,
   FolderPlus,
   Link,
@@ -29,11 +30,14 @@ export function EntryMenu({
   projects,
   hidden,
   pinned,
+  focusedId,
   purpose,
   actions,
 }: {
   entries: Entry[]
   pinned: ReadonlySet<string>
+  /** The folder currently focused as the tree root, if any. */
+  focusedId?: string
   /** What the entry is for, on a touchscreen: a finger can't rest on its row to see it. */
   purpose?: string
   actions: FileActions
@@ -92,6 +96,11 @@ export function EntryMenu({
           <ContextMenu.Item onClick={() => actions.create('folder', entry.path)}>
             <FolderPlus size={16} /> New folder
           </ContextMenu.Item>
+          {focusedId !== entry.id && (
+            <ContextMenu.Item onClick={() => actions.focus(entry)}>
+              <Focus size={16} /> Focus folder
+            </ContextMenu.Item>
+          )}
           {project && (
             <ContextMenu.Item onClick={() => actions.open(project)}>
               <NotebookText size={16} /> Open project note

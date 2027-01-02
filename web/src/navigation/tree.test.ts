@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Entry } from '../api'
 import type { HiddenChoices } from '../vault/hidden'
 import {
+  ancestorsOf,
   hasRow,
   hidingOf,
+  inFolder,
   moveError,
+  nearestVisibleFolder,
   organize,
   outermost,
   pathError,
@@ -13,6 +16,7 @@ import {
   rowsIn,
   staysIfHidden,
   visibleRows,
+  withinFolder,
   withActive,
   type Tree,
 } from './tree'
@@ -369,5 +373,46 @@ describe('hidden files and folders', () => {
     expect(staysIfHidden(base, 'Archive/2024/Tax.md', find('Archive/2023'))).toBe(false)
     expect(staysIfHidden(base, 'Trips/Project.md', find('Trips'))).toBe(true)
     expect(staysIfHidden(base, 'Trips/Project.md', find('Trips/Rome.md'))).toBe(false)
+  })
+})
+
+describe('folder focus helpers', () => {
+  const deep = [
+    entry('Eng', 'folder'),
+    entry('Eng/Platform', 'folder'),
+    entry('Eng/Platform/Search', 'folder'),
+    entry('Eng/Platform/Search/Rank.md', 'note'),
+    entry('Engineering', 'folder'),
+    entry('Engineering/Other.md', 'note'),
+  ]
+
+  it('matches paths inside a folder without confusing shared prefixes', () => {
+    expect(inFolder('Eng/Platform/Search', 'Eng')).toBe(true)
+    expect(inFolder('Eng', 'Eng')).toBe(false)
+    expect(withinFolder('Eng', 'Eng')).toBe(true)
+    expect(inFolder('Engineering/Other.md', 'Eng')).toBe(false)
+    expect(withinFolder('Engineering/Other.md', 'Eng')).toBe(false)
+    expect(inFolder('Any.md', '')).toBe(true)
+  })
+
+  it('scopes visibleRows to a focused root starting at level 1 and resolves ancestors', () => {
+    const tree = organize(deep, '')
+    const expanded = new Set(deep.map(({ id }) => id))
+    expect(visibleRows(tree, expanded, 'Eng/Platform').map((r) => [r.entry.path, r.level])).toEqual([
+      ['Eng/Platform/Search', 1],
+      ['Eng/Platform/Search/Rank.md', 2],
+    ])
+    expect(ancestorsOf(tree, 'Eng/Platform/Search').map((e) => e.path)).toEqual([
+      'Eng',
+      'Eng/Platform',
+      'Eng/Platform/Search',
+    ])
+  })
+
+  it('falls back to the nearest visible ancestor folder when a focused folder disappears', () => {
+    const choices = new Map([['Eng/Platform', true]])
+    const tree = organize(deep, '', { choices })
+    expect(nearestVisibleFolder(tree, 'Eng/Platform/Search')?.path).toBe('Eng')
+    expect(nearestVisibleFolder(tree, 'Eng')).toBeUndefined()
   })
 })

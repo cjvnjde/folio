@@ -34,7 +34,9 @@ Right-click a file or folder for its menu. On a touchscreen, press and hold it.
 - **Say what it is for:** write a [description](../write/properties-and-views.md#say-what-a-note-or-folder-is-for), and it shows while the mouse rests on the file or folder.
 - **Sort:** choose **Sort by last edit** in the menu with the three dots. Folders stay on top, by name.
 - **Select several:** <kbd>Ctrl/⌘</kbd>-click adds one, <kbd>Shift</kbd>-click a range. Then drag or delete them together. <kbd>Alt</kbd> <kbd>M</kbd> moves all of them too.
-- **Find your place:** in the menu with the three dots, **Reveal active file** shows the open note in the tree, and **Collapse all** closes all folders.
+- **Focus on one folder:** right-click a folder and choose **Focus folder** (or press <kbd>Alt</kbd> <kbd>→</kbd>, or <kbd>Alt</kbd>-click it) to make it the temporary root of the tree. New notes and folders go inside it, and the bar above the tree lets you step back up, jump to any parent folder, or drag files out to a parent. Choose **Show all files** (or press <kbd>Alt</kbd> <kbd>←</kbd>) to leave it.
+- **Long names and deep folders:** the tree scrolls sideways when names extend past the sidebar while **Pinned**, **Recent** and row buttons stay in reach. Scroll with a trackpad, <kbd>Shift</kbd> and the mouse wheel, or the arrows that appear at the bottom corners on hover.
+- **Find your place:** in the menu with the three dots, **Reveal active file** shows the open note in the tree, and **Collapse all** closes all folders (or those inside the focused folder).
 
 Links in your other notes follow when you move or rename a file, and pictures there keep the size that you gave them.
 

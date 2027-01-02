@@ -1,4 +1,10 @@
-/* The browser skips laying out and painting rows that are scrolled out of view. */
-.fn-tree .fn-item {
+/* The browser skips laying out and painting rows that are scrolled out of view.
+   Rows currently showing sticky actions opt out so their buttons stay pinned to the viewport edge. */
+.fn-tree .fn-item:not(:hover, :focus-within) {
   content-visibility: auto;
+}
+@media (hover: none), (pointer: coarse) {
+  .fn-tree .fn-item[data-actions] {
+    content-visibility: visible;
+  }
 }
