@@ -187,7 +187,14 @@
     text-decoration: underline;
   }
 }
-.fr-widget :is(button, a, summary, [tabindex]):focus-visible {
+/* Audio pills draw their own pill- and circle-shaped focus rings in voice.css. */
+.fr-widget
+  :is(button, a, summary, [tabindex]):not(
+    .audio-pill,
+    .audio-pill-main,
+    .audio-pill-muted,
+    .audio-pill-more
+  ):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -1054,7 +1061,7 @@
 }
 :is(.fr-projection, .ai-markdown, .fr-grid, .folio-cell-part) .fr-embed:has(> .fr-media.fr-audio-pill) {
   display: inline-flex;
-  vertical-align: -4px;
+  vertical-align: middle;
   margin-inline: 1px;
   overflow: visible;
 }

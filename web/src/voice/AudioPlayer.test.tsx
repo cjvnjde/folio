@@ -1,8 +1,17 @@
 // @vitest-environment jsdom
 import { act } from 'react'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { render } from '../ui/testing'
-import { AudioPill, AudioPlayer } from './AudioPlayer'
+import { AudioPill, AudioPlayer, AudioVolumeControl } from './AudioPlayer'
+import { resetAudioVolume, setAudioVolume } from './volume'
+
+beforeEach(() => {
+  resetAudioVolume()
+  onTestFinished(() => {
+    resetAudioVolume()
+    vi.restoreAllMocks()
+  })
+})
 
 /** jsdom plays nothing. A browser stops what plays once it gets an address. */
 function media() {
@@ -80,4 +89,83 @@ it('plays, shows progress fill, duration, and errors in AudioPill', async () => 
   expect(host.querySelector('[role=alert]')!.textContent).toBe('Unavailable')
   rerender(<AudioPill url="/files/merci.mp3" label="merci" />)
   expect(host.querySelector('[role=alert]')).toBeNull()
+})
+
+it('shares volume and mute across AudioPill and AudioPlayer, and restores previous level on unmute', async () => {
+  media()
+  const { host } = render(
+    <div>
+      <AudioPill url="/files/scramble.mp3" label="scramble" />
+      <AudioPlayer url="/files/memo.m4a" />
+      <AudioVolumeControl />
+    </div>,
+  )
+  const audios = [...host.querySelectorAll('audio')]
+  const slider = host.querySelector<HTMLInputElement>('.audio-volume input[type="range"]')!
+  const mute = host.querySelector<HTMLButtonElement>('.audio-volume-mute')!
+  const readout = host.querySelector<HTMLElement>('.audio-volume-value')!
+
+  expect(audios.map((el) => [el.volume, el.muted])).toEqual([
+    [1, false],
+    [1, false],
+  ])
+  expect(readout.textContent).toBe('100%')
+  expect(host.querySelector('.audio-pill-muted')).toBeNull()
+  expect(host.querySelector('.audio-muted')).toBeNull()
+
+  await act(async () => setAudioVolume(0.45))
+  expect(slider.value).toBe('0.45')
+  expect(readout.textContent).toBe('45%')
+  expect(audios.map((el) => [el.volume, el.muted])).toEqual([
+    [0.45, false],
+    [0.45, false],
+  ])
+  expect(JSON.parse(localStorage.getItem('folio.audioVolume')!)).toEqual({ level: 0.45, muted: false })
+
+  // Muting shows one-click unmute badges on both pill and block player.
+  await act(async () => mute.click())
+  expect(readout.textContent).toBe('0%')
+  expect(audios.map((el) => [el.volume, el.muted])).toEqual([
+    [0, true],
+    [0, true],
+  ])
+  const pillUnmute = host.querySelector<HTMLButtonElement>('.audio-pill-muted')!
+  const rowUnmute = host.querySelector<HTMLButtonElement>('.audio-muted')!
+  expect(pillUnmute).not.toBeNull()
+  expect(rowUnmute).not.toBeNull()
+
+  // Clicking the pill's muted indicator restores the prior 45% volume.
+  await act(async () => pillUnmute.click())
+  expect(readout.textContent).toBe('45%')
+  expect(audios.map((el) => [el.volume, el.muted])).toEqual([
+    [0.45, false],
+    [0.45, false],
+  ])
+  expect(host.querySelector('.audio-pill-muted')).toBeNull()
+  expect(host.querySelector('.audio-muted')).toBeNull()
+
+  // Setting volume to 0 also mutes while remembering 45%.
+  await act(async () => setAudioVolume(0))
+  expect(audios.map((el) => [el.volume, el.muted])).toEqual([
+    [0, true],
+    [0, true],
+  ])
+  await act(async () => host.querySelector<HTMLButtonElement>('.audio-muted')!.click())
+  expect(audios.map((el) => [el.volume, el.muted])).toEqual([
+    [0.45, false],
+    [0.45, false],
+  ])
+})
+
+it('keeps slider keys inside AudioVolumeControl while letting Escape close the parent menu', () => {
+  const keys: string[] = []
+  const { host } = render(
+    <div onKeyDown={(event) => keys.push(event.key)}>
+      <AudioVolumeControl />
+    </div>,
+  )
+  const slider = host.querySelector<HTMLInputElement>('.audio-volume input[type="range"]')!
+  slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+  slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  expect(keys).toEqual(['Escape'])
 })

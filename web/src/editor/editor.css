@@ -923,7 +923,7 @@
 }
 .folio-audio-in-text {
   display: inline-flex;
-  vertical-align: -4px;
+  vertical-align: middle;
   margin-inline: 1px;
 }
 .folio-audio-in-text > .fr-widget,

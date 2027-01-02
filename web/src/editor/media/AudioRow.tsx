@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Captions, Download, ExternalLink, Ellipsis, Link, MessageSquarePlus, Trash2 } from 'lucide-react'
 import { MenuPopup, MenuRoot } from '../../ui/MenuPopup'
-import { AudioPill, AudioPlayer } from '../../voice/AudioPlayer'
+import { AudioPill, AudioPlayer, AudioVolumeControl } from '../../voice/AudioPlayer'
 import { useTranscription, type VoiceNotes } from '../../voice/voiceNotes'
 
 interface Actions {
@@ -52,8 +52,14 @@ export function AudioRow({
       >
         <Ellipsis />
       </Menu.Trigger>
-      {/* A link in place of the player has the caret already. */}
-      <MenuPopup label="Audio actions" align="end" finalFocus={() => !!more.current?.isConnected}>
+      {/* Only return focus on keyboard close, and never to an unmounted trigger. */}
+      <MenuPopup
+        label="Audio actions"
+        align="end"
+        finalFocus={(way) => way === 'keyboard' && !!more.current?.isConnected}
+      >
+        <AudioVolumeControl />
+        <Menu.Separator />
         {voice && <Transcribe {...voice} />}
         {comment && (
           <Menu.Item onClick={comment}>

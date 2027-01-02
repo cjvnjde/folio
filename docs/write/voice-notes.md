@@ -42,7 +42,7 @@ What you typed before stays, and the words go to the cursor. Folio doesn't keep 
 
 ## Use your own audio files
 
-Drop an audio file into a note, or attach it. On its own line it gets a full player with its name; inside a sentence or a table cell it becomes a compact inline pill that fills as it plays. **Transcribe**, in its menu <kbd>⋯</kbd>, writes the words below the player. That works with MP3, M4A, AAC, WAV, OGG and FLAC.
+Drop an audio file into a note, or attach it. On its own line it gets a full player with its name; inside a sentence or a table cell it becomes a compact inline pill that fills as it plays. Volume and mute live at the top of its menu <kbd>⋯</kbd> and apply across players on this device. **Transcribe**, in the same menu, writes the words below the player. That works with MP3, M4A, AAC, WAV, OGG and FLAC.
 
 **Delete** in the same menu takes the player out of the note.
 
