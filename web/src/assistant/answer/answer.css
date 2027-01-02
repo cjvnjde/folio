@@ -134,7 +134,7 @@
   margin-bottom: 0;
 }
 .ai-markdown > .fr-widget,
-.ai-markdown :is(p, li, .callout) > .fr-widget:not(.fr-inlineMath) {
+.ai-markdown :is(p, li, .callout) > .fr-widget:not(.fr-inlineMath, .fr-inlineAudio) {
   margin-block: 0.9em;
 }
 .ai-markdown p:has(> .fr-widget:first-child) > .fr-widget:first-child,

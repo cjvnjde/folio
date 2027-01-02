@@ -6,7 +6,7 @@ import { AudioPill, AudioPlayer, AudioVolumeControl } from '../../voice/AudioPla
 import { useTranscription, type VoiceNotes } from '../../voice/voiceNotes'
 
 interface Actions {
-  download: () => void
+  download?: () => void
   open?: () => void
   comment?: () => void
   asLink?: () => void
@@ -35,7 +35,7 @@ export function AudioRow({
 }: {
   name: string
   label?: string
-  url: string
+  url?: string
   inline?: boolean
   actions: Actions
 }) {
@@ -76,9 +76,11 @@ export function AudioRow({
             <ExternalLink /> Open original
           </Menu.Item>
         )}
-        <Menu.Item onClick={download}>
-          <Download /> Download
-        </Menu.Item>
+        {download && (
+          <Menu.Item onClick={download}>
+            <Download /> Download
+          </Menu.Item>
+        )}
         {remove && (
           <>
             <Menu.Separator />

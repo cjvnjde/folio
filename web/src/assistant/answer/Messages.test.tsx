@@ -636,3 +636,30 @@ it('has the icons and the arrows between versions under a message', async () => 
   await update(chat({ again: undefined, change: undefined }))
   expect(host.querySelector('[aria-label="Try again"], [aria-label="Edit message"]')).toBeNull()
 })
+
+it('shows playable audio pills for audio files attached to a sent message', async () => {
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  onTestFinished(() => {
+    pause.mockRestore()
+    load.mockRestore()
+  })
+  const { doc, options } = workspace(note('hello'), [
+    file('assets/scramble.mp3', { id: 'scramble', kind: 'asset' }),
+  ])
+  options.vault.assetURL = vi.fn(async (id) => `/files/${id}`)
+  const { host } = await render(
+    <Messages
+      chat
+      {...{ doc, options }}
+      items={[{ id: 'q', author: 'user', text: 'Check @assets/scramble.mp3', at: '' }]}
+    />,
+  )
+  await act(async () => {
+    await vi.waitUntil(() => host.querySelector('.ai-attached .audio-pill audio')?.getAttribute('src'))
+  })
+  const pill = host.querySelector('.ai-attached .audio-pill')!
+  expect(pill.querySelector('.audio-pill-name')!.textContent).toBe('scramble')
+  expect(pill.querySelector('audio')!.getAttribute('src')).toBe('/files/scramble')
+})
+

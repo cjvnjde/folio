@@ -21,8 +21,17 @@ export class Lookups {
   // Until the block is drawn, nobody knows what it needs.
   complete = false
 
-  find(target: string, wiki: boolean, path: string, entries: Entry[]) {
+  constructor(private readonly fromRoot = false) {}
+
+  private resolve(target: string, wiki: boolean, path: string, entries: Entry[]) {
     const found = resolve(target, wiki, path, entries)
+    if (!this.fromRoot || found.length || wiki || !path || /^(?:#|\.{1,2}\/|\/)/.test(target.trim()))
+      return found
+    return resolve(target, false, '', entries)
+  }
+
+  find(target: string, wiki: boolean, path: string, entries: Entry[]) {
+    const found = this.resolve(target, wiki, path, entries)
     this.made.push({ target, wiki, path, found })
     this.checked = undefined
     return found
@@ -46,7 +55,7 @@ export class Lookups {
     const changed = new Set<(entries: Entry[]) => void>()
     const made = this.made.map((lookup) => ({
       ...lookup,
-      found: resolve(lookup.target, lookup.wiki, lookup.path, entries),
+      found: this.resolve(lookup.target, lookup.wiki, lookup.path, entries),
     }))
     const known = made.every(({ found }, i) => {
       const before = this.made[i].found
@@ -73,7 +82,7 @@ export class Lookups {
     if (!this.complete || (this.views.size && this.listed !== entries)) return false
     if (this.checked === entries) return true
     const unchanged = this.made.every(({ target, wiki, path, found }) => {
-      const now = resolve(target, wiki, path, entries)
+      const now = this.resolve(target, wiki, path, entries)
       return now.length === found.length && now.every((entry, i) => same(entry, found[i]))
     })
     if (unchanged) this.checked = entries

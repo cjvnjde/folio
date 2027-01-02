@@ -2,10 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Folder, MessageCircle, Paperclip, X } from 'lucide-react'
 import type { Entry, Passage } from '../../api'
 import type { ChatLink } from '../../chats/links'
+import { saveAsset } from '../../editor/media/asset'
+import { AudioRow } from '../../editor/media/AudioRow'
 import { detailPicture } from '../../editor/media/detailPicture'
 import { partKey } from '../../markdown/passages'
 import type { Vault } from '../../sync/types'
 import { useSideways } from '../../ui/useSideways'
+import { audioPath } from '../../vault/fileTypes'
 import { basename } from '../../vault/paths'
 import { partName, standFor } from './parts'
 import { partWords } from './partWords'
@@ -33,6 +36,33 @@ export function PartPicture({ part, file, vault }: { part: Passage; file: Entry;
   }, [file, page, frame, assetURL])
   if (!frame) return <Thumbnail file={file} vault={vault} />
   return src ? <img className="ai-thumbnail" src={src} alt="" /> : <span className="ai-thumbnail" />
+}
+
+/** Whether a file is a live audio attachment that can play inline above a sent message. */
+export const isAudioAttachment = (file: Entry) =>
+  file.kind === 'asset' && !file.deleted && audioPath.test(file.path)
+
+function AudioAttachment({ file, vault: { assetURL } }: { file: Entry; vault: Vault }) {
+  const [url, setURL] = useState<string>()
+  useEffect(() => {
+    let active = true
+    void assetURL(file.id).then(
+      (next) => active && setURL(next),
+      () => active && setURL(undefined),
+    )
+    return () => {
+      active = false
+    }
+  }, [file.id, file.hash, assetURL])
+  const name = basename(file.path)
+  return (
+    <AudioRow
+      name={name}
+      url={url}
+      inline
+      actions={{ download: url ? () => saveAsset(name, url) : undefined }}
+    />
+  )
 }
 
 /** The file of a part that has a picture for a preview. */
@@ -105,6 +135,8 @@ export function Attached({ parts = [], files, chats: named = [], vault, enlarge,
         </div>
       ))}
       {files.map((file) => {
+        if (!remove && isAudioAttachment(file))
+          return <AudioAttachment key={file.id} file={file} vault={vault} />
         const face = hasThumbnail(file) ? (
           <Thumbnail {...{ file, vault }} />
         ) : (

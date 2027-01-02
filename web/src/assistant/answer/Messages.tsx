@@ -6,7 +6,7 @@ import { RememberedLines } from '../../memory/RememberedLines'
 import { TaskCards } from '../../tasks/TaskCards'
 import { relative } from '../../vault/paths'
 import { Answer, type Setting } from './Answer'
-import { Attached } from '../message/Attached'
+import { Attached, isAudioAttachment } from '../message/Attached'
 import { contextFiles } from '../message/context'
 import { Cost } from './Cost'
 import { Did, worked } from './Did'
@@ -55,11 +55,11 @@ function Sent({
     next.append(content ?? text)
     growTo(ref.current!, next)
   }, [text, linked, path, vault.entries, passages])
-  const pictures = linked.files.filter(hasThumbnail)
+  const media = linked.files.filter((file) => hasThumbnail(file) || isAudioAttachment(file))
   return (
     <>
-      {!!(passages?.length || pictures.length) && (
-        <Attached parts={passages} files={pictures} vault={vault} enlarge={zoom} />
+      {!!(passages?.length || media.length) && (
+        <Attached parts={passages} files={media} vault={vault} enlarge={zoom} />
       )}
       <div className="ai-user-text ai-markdown" dir="auto" ref={ref} />
     </>

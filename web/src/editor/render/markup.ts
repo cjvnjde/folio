@@ -5,8 +5,8 @@ import { atWords, isQuote, plainQuote } from '../../markdown/quotes'
 import { audioPath, canvasPath, sheetPath, textLook, videoPath } from '../../vault/fileTypes'
 import { isDictated } from '../../vault/dictated'
 import { decodeFragment, missing, nameFor } from '../../vault/links'
-import { noteName } from '../../vault/paths'
-import { asset } from '../media/asset'
+import { basename, noteName } from '../../vault/paths'
+import { asset, audioEmbed, saveAsset } from '../media/asset'
 import { action, fileButtons, showError, showTools, tooLarge, type ShowTools } from '../parts/blockTools'
 import { calloutMark } from '../../markdown/callouts'
 import { calloutStyle } from '../marks/callouts'
@@ -35,8 +35,12 @@ import { whiteboard } from '../whiteboard/whiteboard'
 export interface Print {
   /** Takes down what is still being drawn. */
   wait: (task: Promise<unknown>) => void
-  /** A picture or a video of another site. */
-  web: (host: HTMLElement, url: URL, options: { alt: string; width: number }) => Promise<void>
+  /** A picture, video or sound of another site. */
+  web: (
+    host: HTMLElement,
+    url: URL,
+    options: { alt: string; width: number; inline?: boolean },
+  ) => Promise<void>
   file: (
     host: HTMLElement,
     entry: Entry,
@@ -155,12 +159,13 @@ function tagButton(name: string, ctx: Context) {
 /** Whether a file is in a line of text. On a line of its own, a recording is a row as in the note. */
 const cells = 'td, th, .folio-cell-part'
 
-function isInlineSlot(slot: HTMLElement) {
-  if (slot.closest(cells)) return true
+export function isInlineSlot(slot: HTMLElement) {
+  const box = slot.parentElement?.classList.contains('fr-widget') ? slot.parentElement : slot
+  if (box.closest(cells)) return true
   // Behind the marker of a list or a quote, it is a row only without any other lines.
-  const marked = !!slot.closest('li, blockquote')
+  const marked = !!box.closest('li, blockquote')
   const sharesLine = (side: 'previousSibling' | 'nextSibling') => {
-    for (let node = slot[side]; node; node = node[side]) {
+    for (let node = box[side]; node; node = node[side]) {
       if (node instanceof HTMLBRElement && !marked) return false
       if (node instanceof Element || node.textContent?.trim()) return true
     }
@@ -182,6 +187,34 @@ export async function embed(host: HTMLElement, node: Element, ctx: Context) {
       throw new Error('Only HTTP and HTTPS images and videos can be loaded remotely')
     const url = new URL(target)
     if (url.username || url.password) throw new Error('Invalid external URL')
+    if (audioPath.test(url.pathname)) {
+      const inline = !!(ctx.inline || isInlineSlot(host))
+      host.classList.toggle('fr-audio-line', !inline)
+      if (ctx.print) return ctx.print.web(host, url, { alt, width, inline })
+      if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
+      let name = basename(url.pathname) || 'audio'
+      try {
+        name = decodeURIComponent(name)
+      } catch {}
+      audioEmbed(
+        host,
+        {
+          name,
+          label: alt || undefined,
+          url: url.href,
+          inline,
+          actions: {
+            download: () => saveAsset(name, url.href),
+            open: linkAction(target, false, ctx),
+            comment: ctx.comment,
+            asLink: ctx.asLink,
+            remove: ctx.remove,
+          },
+        },
+        signal,
+      )
+      return
+    }
     if (ctx.print) return ctx.print.web(host, url, { alt, width })
     if (ctx.remaining.media-- <= 0) throw new Error('Too many media previews')
     picture(

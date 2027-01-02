@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it, vi } from 'vitest'
+import { act } from 'react'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { Entry } from '../../api'
 import { compile } from '../../editor/render/compile'
 import { renderChart } from '../../editor/charts/drawChart'
@@ -269,4 +270,49 @@ it('never loads an address of Folio, or one with a password, as a picture', asyn
   await settle()
   const sources = [...host.querySelectorAll('img')].map((image) => image.getAttribute('src'))
   expect(sources).toEqual(['https://x.org/b.png'])
+})
+
+it('renders inline audio pills, table pills, vault-root paths, standalone players, and remote audio in answers', async () => {
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  onTestFinished(() => {
+    pause.mockRestore()
+    load.mockRestore()
+  })
+  const entries: Entry[] = [
+    file('Trips/assets/scramble.mp3', { id: 'scramble', kind: 'asset' }),
+    file('Trips/assets/memo.m4a', { id: 'memo', kind: 'asset' }),
+  ]
+  const { host, drawn } = answer({ entries })
+  await act(async () => {
+    drawn.show(
+      [
+        "/'skræm.bəl/ ![[scramble.mp3]] · *verb*",
+        'Root path: ![scramble](Trips/assets/scramble.mp3) inline.',
+        '| Word | Audio |\n| --- | --- |\n| scramble | ![[scramble.mp3]] |',
+        '![[memo.m4a]]',
+        'Remote ![bonjour](https://audio.example/bonjour.mp3) clip.',
+        '![](https://audio.example/talk.mp3)',
+      ].join('\n\n'),
+    )
+    await settle()
+  })
+  const players = [...host.querySelectorAll('.audio-pill, .audio-row')].map((el) => [
+    el.className.split(' ')[0],
+    el.closest('.fr-widget')?.classList.contains('fr-inlineAudio') ?? false,
+    el.querySelector('audio')?.getAttribute('src'),
+  ])
+  expect(players).toEqual([
+    ['audio-pill', true, '/files/scramble'],
+    ['audio-pill', true, '/files/scramble'],
+    ['audio-pill', true, '/files/scramble'],
+    ['audio-row', false, '/files/memo'],
+    ['audio-pill', true, 'https://audio.example/bonjour.mp3'],
+    ['audio-row', false, 'https://audio.example/talk.mp3'],
+  ])
+  expect(host.querySelectorAll('img')).toHaveLength(0)
+  await act(async () => {
+    drawn.stop()
+    await settle()
+  })
 })

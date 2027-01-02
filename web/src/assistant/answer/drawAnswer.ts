@@ -3,10 +3,11 @@ import { chatAt } from '../../chats/links'
 import { colored, coloredBlock } from '../../editor/files/codeText'
 import { blockTools, copyButton, showTools } from '../../editor/parts/blockTools'
 import { Lookups } from '../../editor/render/lookups'
-import { place, type Context, type Slot } from '../../editor/render/markup'
+import { isInlineSlot, place, type Context, type Slot } from '../../editor/render/markup'
 import { blockClasses, drawBlock } from '../../editor/render/drawCode'
 import { readBlock } from '../../editor/render/source'
 import { OtherNotes } from '../../editor/views/views'
+import { audioPath } from '../../vault/fileTypes'
 import { answerHTML, making } from '../message/answerMarkdown'
 import { labelChats } from '../message/chatLabel'
 import type { ContextFiles } from '../message/context'
@@ -129,7 +130,7 @@ export class DrawnAnswer {
       if (!old) continue
       // The drawing before can still be on its way.
       part.ends.abort()
-      Object.assign(part, { ends: new AbortController(), lookups: new Lookups() })
+      Object.assign(part, { ends: new AbortController(), lookups: new Lookups(true) })
       void this.draw(part)
     }
   }
@@ -139,7 +140,7 @@ export class DrawnAnswer {
     const next = document.createElement('div')
     let parts: Part[] = []
     try {
-      const ctx = this.context(new AbortController().signal, new Lookups())
+      const ctx = this.context(new AbortController().signal, new Lookups(true))
       const slots = place(next, answerHTML(text, growing), ctx, true)
       parts = this.partsOf(slots, growing)
       this.finish(next)
@@ -194,7 +195,7 @@ export class DrawnAnswer {
         root: element,
         source: node.textContent,
         ends: new AbortController(),
-        lookups: new Lookups(),
+        lookups: new Lookups(true),
       }
       if (growing && kind === 'embed') {
         element.replaceWith(nameOf(node))
@@ -221,9 +222,13 @@ export class DrawnAnswer {
       else if (kind === 'embed') {
         // A row of pictures is one block.
         const outer = element.closest<HTMLElement>('.fr-reel')
+        const target = (node.getAttribute('src')?.trim() ?? '').split(/[?#]/, 1)[0]
+        const inlineAudio = !outer && audioPath.test(target) && isInlineSlot(element)
         part.root =
           element.closest<HTMLElement>('.fr-widget') ??
-          (outer ? box('fr-gallery', outer) : box('fr-embed', element))
+          (outer
+            ? box('fr-gallery', outer)
+            : box(inlineAudio ? 'fr-embed fr-inlineAudio' : 'fr-embed', element))
       } else part.root = box(`fr-${kind}`, element)
       contents.set(part.root, `${contents.get(part.root) ?? ''}${kind} ${node.outerHTML}`)
       parts.push(part)

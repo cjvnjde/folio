@@ -1059,6 +1059,21 @@
 .fr-widget:not(.fr-editing) > .fr-frame:has(.audio-row, .audio-pill) > .fr-block-tools {
   display: none;
 }
+.fr-widget.fr-inlineAudio {
+  display: inline-flex;
+  vertical-align: middle;
+  min-height: 0;
+  margin: 0 1px;
+  line-height: 1;
+  overflow: visible;
+}
+.fr-widget.fr-inlineAudio > .fr-embed,
+.fr-widget.fr-inlineAudio > .ai-gone {
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 0;
+  overflow: visible;
+}
 :is(.fr-projection, .ai-markdown, .fr-grid, .folio-cell-part) .fr-embed:has(> .fr-media.fr-audio-pill) {
   display: inline-flex;
   vertical-align: middle;

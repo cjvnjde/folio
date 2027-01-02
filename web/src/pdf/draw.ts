@@ -246,7 +246,17 @@ function printer(ctx: Context, width: number) {
       const part = printedPart(text, fragment)
       return (await compilePrint(part.source, signal, part.fragment)).join('')
     },
-    async web(host, url, { alt, width }) {
+    async web(host, url, { alt, width, inline }) {
+      if (audioPath.test(url.pathname)) {
+        const name = basename(url.pathname) || url.href
+        return line(
+          host,
+          'microphone',
+          alt || (inline ? name.replace(/\.[^.]+$/, '') : name),
+          url.href,
+          inline,
+        )
+      }
       const video = videoPath.test(url.pathname) || hostedVideo(url.href)
       if (video) return line(host, 'film', alt || url.href, url.href)
       const image = new Image()

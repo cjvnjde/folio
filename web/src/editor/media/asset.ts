@@ -35,7 +35,39 @@ import '../render/render.css'
 
 /** Downloads a file from the address that the vault gives for it. */
 export const saveAsset = (name: string, url: string) =>
-  saveFile(name, url.startsWith('blob:') ? url : `${url}${url.includes('?') ? '&' : '?'}download=1`)
+  saveFile(
+    name,
+    url.startsWith('blob:') || /^https?:\/\//i.test(url)
+      ? url
+      : `${url}${url.includes('?') ? '&' : '?'}download=1`,
+  )
+
+/** Renders an audio row or compact inline audio pill inside a host element. */
+export function audioEmbed(
+  host: HTMLElement,
+  props: {
+    name: string
+    label?: string
+    url: string
+    inline?: boolean
+    actions: {
+      download?: () => void
+      open?: () => void
+      comment?: () => void
+      asLink?: () => void
+      remove?: () => void
+      voice?: { notes: VoiceNotes; note: string; asset: string }
+    }
+  },
+  signal: AbortSignal,
+) {
+  const content = document.createElement('span')
+  content.className = props.inline ? 'fr-media fr-audio-pill' : 'fr-media'
+  host.replaceChildren(content)
+  signal.addEventListener('abort', () => unmount(content), { once: true })
+  render(content, createElement(AudioRow, props))
+  return content
+}
 
 /** The name and size of a file, above or below what is in it. */
 export function fileTitle({ path, size }: Pick<Entry, 'path' | 'size'>) {

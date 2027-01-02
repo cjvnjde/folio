@@ -275,8 +275,12 @@
 /* What goes along with a message, on one line above it. */
 .ai-attached {
   display: flex;
+  align-items: center;
   gap: 6px;
   max-width: 100%;
+}
+.ai-attached > .audio-pill {
+  flex: none;
 }
 .ai-prompt-body > .ai-attached {
   padding: 9px 12px 0;
