@@ -19,6 +19,11 @@ vi.stubGlobal(
 )
 vi.stubGlobal('CSS', { escape: (text: string) => text })
 vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+// jsdom paces requestAnimationFrame to 16 ms; run frames on the next tick instead.
+vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+  setTimeout(() => cb(performance.now()), 0),
+)
+vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
 // React draws by itself, as it does in the app. A test that uses act turns this on.
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
 Object.assign(Element.prototype, {

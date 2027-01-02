@@ -33,7 +33,12 @@ if [[ "${1:-}" == --fix ]]; then
 fi
 
 logs=$(mktemp -d)
-trap 'rm -rf "$logs"' EXIT
+names=() pids=()
+cleanup() {
+	(( ${#pids[@]} )) && kill "${pids[@]}" 2>/dev/null || true
+	rm -rf "$logs"
+}
+trap cleanup EXIT
 
 api_types() {
 	cp -R "$types" "$logs/before"
@@ -48,33 +53,60 @@ go_format() {
 	[[ -z "$files" ]] || { echo "$files"; return 1; }
 }
 
-sandbox_test() (cd sandbox && python3 -B -m unittest)
+sandbox_test() (
+	cd sandbox && python3 -B -c '
+import concurrent.futures, subprocess, sys, unittest
 
-names=() pids=()
+def names(suite):
+	for item in suite:
+		if isinstance(item, unittest.TestSuite):
+			yield from names(item)
+		else:
+			yield item.id()
+
+tests = list(names(unittest.defaultTestLoader.discover(".")))
+def run(name):
+	return subprocess.run([sys.executable, "-B", "-m", "unittest", name], capture_output=True, text=True)
+
+with concurrent.futures.ThreadPoolExecutor() as pool:
+	results = list(pool.map(run, tests))
+failed = [r for r in results if r.returncode != 0]
+for r in failed:
+	sys.stderr.write(r.stdout + r.stderr)
+sys.exit(1 if failed else 0)
+'
+)
+
 check() {
 	"${@:2}" >"$logs/$1" 2>&1 &
 	names+=("$1") pids+=("$!")
 }
 
-# The other checks read these files, so they come first.
-echo "Checking API types"
-api_types
+# These do not depend on the generated API types or Go compilation.
+check go-format go_format
+check sandbox-test sandbox_test
+check site-format web prettier --check "${other_code[@]}"
+
+# The web checks read these files, so they come next (--fix just generated them).
+if [[ "${1:-}" != --fix ]]; then
+	echo "Checking API types"
+	api_types
+fi
+
+# Web checks only need the generated API types, not Go compilation.
+check web-format web prettier --cache --check .
+check web-lint web oxlint
+check web-types web tsc --noEmit
+check web-test web vitest run
 
 # Compile the Go code once. With an empty cache each Go check would do it for
 # itself, SQLite included, and slow down the tests that run beside it. What does
 # not compile is reported by the checks.
 go build ./... 2>/dev/null || true
 
-check go-format go_format
 check go-vet go vet ./...
 check go-lint go run "$staticcheck" ./...
 check go-test go test ./...
-check sandbox-test sandbox_test
-check web-format web prettier --check .
-check site-format web prettier --check "${other_code[@]}"
-check web-lint web oxlint
-check web-types web tsc --noEmit
-check web-test web vitest run
 
 failed=0
 for i in "${!names[@]}"; do

@@ -150,83 +150,91 @@ export const quickSheets: Plugin = {
 // Each component remembers what it made, and makes again only what has changed.
 export const compiledReact = [react(), babel({ presets: [reactCompilerPreset()] })]
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
     'import.meta.env.FOLIO_RELEASE': JSON.stringify(release),
     // The demo on the website has a configuration of its own, vite.demo.ts.
     'import.meta.env.FOLIO_DEMO': 'false',
   },
-  plugins: [
-    ...compiledReact,
-    tailwindcss(),
-    drawingFonts,
-    licenses,
-    unused,
-    quickSheets,
-    {
-      name: 'folio-release',
-      generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ release }) })
-        this.emitFile({
-          type: 'asset',
-          fileName: 'manifest-dark.webmanifest',
-          source: JSON.stringify(manifest('#050505')),
-        })
-      },
-    },
-    VitePWA({
-      injectRegister: false,
-      registerType: 'autoUpdate',
-      manifest: manifest('#ffffff'),
-      workbox: {
-        importScripts: ['notifications.js'],
-        globPatterns: ['**/*.{html,js,mjs,css,svg,ttf,woff2,wasm,webmanifest}'],
-        // Excalidraw cuts fonts for the SVG files that it exports. Folio's pictures of a
-        // canvas use the fonts of the page.
-        globIgnores: ['**/chunk-TLUEWKHD-*.js', '**/subset-{shared,worker}.chunk-*.js'],
-        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
-        // Do not alias / to the precached index. Open the deployed HTML on
-        // navigation and use the installed shell only if the network fails.
-        directoryIndex: '',
-        navigateFallback: null,
-        runtimeCaching: [
-          // The chosen languages, so that the spell check works offline. Vite names these files
-          // after their content. There are two for each language.
+  // Tests need only JSX transform; skip React Compiler, Tailwind, PWA and asset plugins.
+  plugins:
+    mode === 'test'
+      ? [react()]
+      : [
+          ...compiledReact,
+          tailwindcss(),
+          drawingFonts,
+          licenses,
+          unused,
+          quickSheets,
           {
-            urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin && /^\/assets\/.+\.(?:aff|dic)$/.test(url.pathname),
-            handler: 'CacheFirst',
-            options: { cacheName: 'dictionaries', expiration: { maxEntries: 4 } },
+            name: 'folio-release',
+            generateBundle() {
+              this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ release }) })
+              this.emitFile({
+                type: 'asset',
+                fileName: 'manifest-dark.webmanifest',
+                source: JSON.stringify(manifest('#050505')),
+              })
+            },
           },
-          {
-            urlPattern: ({ sameOrigin, request, url }) =>
-              sameOrigin && request.mode === 'navigate' && /^\/(?:(?:n|chat)\/[\w-]+)?$/.test(url.pathname),
-            handler: 'NetworkOnly',
-            options: {
-              plugins: [
+          VitePWA({
+            injectRegister: false,
+            registerType: 'autoUpdate',
+            manifest: manifest('#ffffff'),
+            workbox: {
+              importScripts: ['notifications.js'],
+              globPatterns: ['**/*.{html,js,mjs,css,svg,ttf,woff2,wasm,webmanifest}'],
+              // Excalidraw cuts fonts for the SVG files that it exports. Folio's pictures of a
+              // canvas use the fonts of the page.
+              globIgnores: ['**/chunk-TLUEWKHD-*.js', '**/subset-{shared,worker}.chunk-*.js'],
+              maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
+              // Do not alias / to the precached index. Open the deployed HTML on
+              // navigation and use the installed shell only if the network fails.
+              directoryIndex: '',
+              navigateFallback: null,
+              runtimeCaching: [
+                // The chosen languages, so that the spell check works offline. Vite names these files
+                // after their content. There are two for each language.
                 {
-                  requestWillFetch: async ({ request }) =>
-                    new Request(request, { signal: AbortSignal.timeout(4000) }),
-                  fetchDidSucceed: async ({ response }) => {
-                    if ([502, 503, 504].includes(response.status)) throw new Error('Gateway unavailable')
-                    return response
+                  urlPattern: ({ sameOrigin, url }) =>
+                    sameOrigin && /^\/assets\/.+\.(?:aff|dic)$/.test(url.pathname),
+                  handler: 'CacheFirst',
+                  options: { cacheName: 'dictionaries', expiration: { maxEntries: 4 } },
+                },
+                {
+                  urlPattern: ({ sameOrigin, request, url }) =>
+                    sameOrigin &&
+                    request.mode === 'navigate' &&
+                    /^\/(?:(?:n|chat)\/[\w-]+)?$/.test(url.pathname),
+                  handler: 'NetworkOnly',
+                  options: {
+                    plugins: [
+                      {
+                        requestWillFetch: async ({ request }) =>
+                          new Request(request, { signal: AbortSignal.timeout(4000) }),
+                        fetchDidSucceed: async ({ response }) => {
+                          if ([502, 503, 504].includes(response.status))
+                            throw new Error('Gateway unavailable')
+                          return response
+                        },
+                      },
+                    ],
+                    precacheFallback: { fallbackURL: '/index.html' },
                   },
                 },
               ],
-              precacheFallback: { fallbackURL: '/index.html' },
+              cleanupOutdatedCaches: true,
+              skipWaiting: true,
+              clientsClaim: true,
             },
-          },
+          }),
+          pack(),
         ],
-        cleanupOutdatedCaches: true,
-        skipWaiting: true,
-        clientsClaim: true,
-      },
-    }),
-    pack(),
-  ],
   worker: { format: 'es' },
   // Long enough for a busy machine: the limit is for tests that hang, not for slow ones.
   test: {
+    pool: 'threads',
     testTimeout: 30_000,
     // MathLive has nothing for Node. The tests get what a browser does.
     alias: [
@@ -246,4 +254,4 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: { '/api': { target: `http://127.0.0.1:${apiPort}` } },
   },
-})
+}))
