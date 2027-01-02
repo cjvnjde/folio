@@ -1,7 +1,7 @@
 import { markdownSupport } from './grammar'
 import { headingSlugs } from './slugs'
 
-interface Heading {
+export interface Heading {
   from: number
   level: number
   title: string

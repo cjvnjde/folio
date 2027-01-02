@@ -70,7 +70,7 @@ To search only the open note, press <kbd>Ctrl/⌘</kbd> <kbd>F</kbd>. The arrow 
 
 ## Find your way in a long note
 
-Open the menu next to the name of the note, at the top, and choose **Contents**. It lists the headings and marks where you are.
+Open the menu next to the name of the note, at the top, and choose **Contents**. It lists the headings as a tree with guide lines, marks where you are and lets you collapse or expand heading groups like folders.
 
 ## Trash
 

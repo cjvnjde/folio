@@ -1565,26 +1565,155 @@ input[role='switch']:checked::before {
   border-radius: var(--corner-m);
   overflow-wrap: anywhere;
 }
-.outline-panel .note-navigation button {
+@property --outline-rail {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+.outline-tree {
+  container-type: inline-size;
+  --tree-guide: var(--line);
+  --tree-guide-outer: color-mix(in srgb, var(--fg) 18%, transparent);
+  --tree-guide-hover: color-mix(in srgb, var(--fg) 30%, transparent);
+  --tree-guide-active: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+[data-theme='dark'] .outline-tree {
+  --tree-guide: #ffffff1c;
+  --tree-guide-outer: #ffffff2e;
+  --tree-guide-hover: #ffffff4a;
+  --tree-guide-active: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+/* Adaptive indentation matching the file tree: 16px per level while there is room,
+   tightening to 8px only when the panel is narrow. */
+.outline-tree :is(.outline-row, .outline-inside) {
+  --ideal: calc(6px + 16px * (var(--level, 1) - 1));
+  --threshold: max(48px, calc(100cqi - 150px));
+  --indent: min(
+    calc(min(var(--ideal), var(--threshold)) + max(0px, calc(var(--ideal) - var(--threshold))) * 0.5),
+    max(60px, calc(100cqi - 76px))
+  );
+}
+.outline-inside {
   position: relative;
-  padding-block: 5px;
-  font-size: 14px;
-  color: var(--muted);
+  display: flow-root;
+  --outline-rail: calc(var(--indent) + 7px);
 }
-.outline-panel .note-navigation button[aria-current] {
-  color: var(--fg);
-  font-weight: 600;
-  background: var(--hover);
-}
-.outline-panel .note-navigation button[aria-current]::before {
+.outline-inside::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
+  inset-block: 0 5px;
+  inset-inline-start: var(--outline-rail);
+  width: 1px;
+  background: var(--tree-guide);
+  z-index: 1;
+  pointer-events: none;
+}
+.outline-inside[data-active-branch]::before {
+  background: var(--tree-guide-active);
+}
+@media (hover: hover) {
+  .outline-row:hover + .outline-inside:not([data-active-branch])::before {
+    background: var(--tree-guide-hover);
+  }
+  .outline-inside:not([data-active-branch]):hover::before {
+    background: var(--tree-guide-outer);
+  }
+  .outline-inside:not([data-active-branch]):hover:not(:has(.outline-inside:hover))::before {
+    background: var(--tree-guide-hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .outline-inside::before {
+    transition: background-color var(--quick) var(--ease);
+  }
+  .outline-arrow {
+    transition: rotate var(--quick) var(--ease);
+  }
+}
+.outline-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  padding-inline: var(--indent) 6px;
+  margin-bottom: 1px;
+  border-radius: var(--corner-m);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+@media (hover: hover) {
+  .outline-row:hover {
+    background: var(--hover);
+    color: var(--fg);
+  }
+}
+@media (hover: none) {
+  .outline-row:active:not(:has(.outline-toggle:active)) {
+    background: var(--hover);
+  }
+}
+.outline-row[data-current] {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+.outline-row[data-current]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 6px;
+  bottom: 6px;
   width: 2px;
   border-radius: var(--corner-full);
   background: var(--accent);
+}
+.outline-inside > .outline-row[data-current]::before {
+  inset-inline-start: calc(var(--outline-rail) - 0.5px);
+  top: 4px;
+  bottom: 4px;
+  z-index: 2;
+}
+.outline-row .outline-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 21px;
+  margin: 5px 0 0 -2px;
+  padding: 0;
+  border-radius: var(--corner-s);
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .outline-row .outline-toggle:hover {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+  }
+}
+.outline-row[data-expanded='true'] > .outline-toggle > .outline-arrow {
+  rotate: 90deg;
+}
+.outline-spacer {
+  flex: none;
+  width: 14px;
+  margin-inline-end: 2px;
+}
+.outline-panel .note-navigation .outline-link {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 5px 2px 5px 4px;
+  font-size: 14px;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  background-image: none;
+}
+.outline-panel .note-navigation .outline-link[aria-current] {
+  font-weight: 600;
 }
 .backlinks-panel .note-navigation button + button {
   margin-top: 10px;
@@ -1870,8 +1999,16 @@ input[role='switch']:checked::before {
   .review-header .icon {
     width: var(--button-touch);
   }
-  .outline-panel .note-navigation button {
+  .outline-panel .note-navigation .outline-link {
     padding-block: 10px;
+  }
+  .outline-row .outline-toggle {
+    margin-top: 10px;
+  }
+  .outline-row .outline-toggle::after {
+    content: '';
+    position: absolute;
+    inset: -9px -8px;
   }
   /* iPhones zoom in on a field with smaller text, so this wins over the size that a field has of
      its own. These have larger text or follow the zoom of a diagram. */
