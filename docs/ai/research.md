@@ -68,13 +68,14 @@ Folio looks for these words in the source itself, so you don't have to trust the
 | The card says | It means |
 | --- | --- |
 | Nothing more | The words are there |
+| “The words are there, but they may not support this claim.” | When a [Decisions model](set-up.md#3-choose-models) is set, the quote was found verbatim but may not support the surrounding claim. The label has a dotted amber line |
 | “These words are not there” | The model quoted wrongly, or the page has changed. The label has a dashed red line |
 | “Folio could not read the page” | The site refuses, wants you to sign in, or the page is a scan |
 
 Folio checks this only in chats and in notes. The labels in a [comment](comments.md) show the words too, but nobody has looked for them.
 
 > [!IMPORTANT]
-> Folio checks that the words are there. Whether they support the claim is still for you to judge.
+> Folio verifies that quoted words exist in the source (and checks claim support when a Decisions model is configured), but important conclusions are still for you to judge.
 
 ## Keep the sources in a note
 

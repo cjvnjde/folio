@@ -549,6 +549,8 @@ func inferKind(u *url.URL) string {
 		return "voice"
 	case strings.Contains(p, "/embeddings"), strings.Contains(p, "embedcontent"):
 		return "embed"
+	case strings.Contains(p, "/decisions"):
+		return "decision"
 	case strings.Contains(p, "/batches"), strings.Contains(p, "/files"):
 		return "batch"
 	case strings.HasSuffix(p, "/models"):

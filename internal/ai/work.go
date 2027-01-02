@@ -15,6 +15,8 @@ import (
 	"folio/internal/sheet"
 	"folio/internal/tools"
 	"folio/internal/vault"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 // The most files that a request can attach, link and offer together.
@@ -88,6 +90,8 @@ type work struct {
 	pdfs        *pdf.Reader
 	sheets      *sheet.Engine
 	sandbox     *sandbox.Client
+	canScreen   bool
+	decide      func(ctx context.Context, req *schemas.BifrostDecisionRequest) (*schemas.BifrostDecisionResponse, spending, error)
 	lookBack    func(ctx context.Context, query, chat string, from int) (tools.Fields, error)
 	now         time.Time      // on the owner's clock
 	since       time.Time      // copies of web pages from then on are new enough
@@ -152,7 +156,7 @@ type work struct {
 // a scheduled task has none.
 func (s *Service) newWork(q RunRequest, now time.Time) *work {
 	return &work{
-		RunRequest: q, web: s.web, pdfs: s.pdfs, sheets: s.sheets, sandbox: s.sandbox, now: now, since: time.Now(),
+		RunRequest: q, web: s.web, pdfs: s.pdfs, sheets: s.sheets, sandbox: s.sandbox, canScreen: s.hasDecisionModel(), now: now, since: time.Now(),
 		attachments: s.attachments, uploadLimit: s.uploadLimit, callsLeft: s.maxCalls, crew: s.crew(),
 		changes: changes{staged: stage(s.docs), run: q.ID, canvases: map[string]*canvas{}, icons: map[string]vault.Icon{}},
 	}

@@ -151,3 +151,22 @@ it('keeps the card with the link after a tap', async () => {
   expect(card()).toBeNull()
   vi.unstubAllGlobals()
 })
+
+it('marks unsupported quotes distinctly and shows a calm warning note in the source card', async () => {
+  vi.useFakeTimers()
+  const { host } = await show('OCR ships in Q3 [Roadmap](Projects/Roadmap.md "explored OCR for Q3").', [
+    {
+      url: 'Projects/Roadmap.md',
+      quote: 'explored OCR for Q3',
+      check: 'unsupported',
+      title: 'Projects/Roadmap',
+    },
+  ])
+  const label = host.querySelector<HTMLAnchorElement>('a.source-label')!
+  expect(label.hasAttribute('data-unsupported')).toBe(true)
+  expect(label.hasAttribute('data-missing')).toBe(false)
+  move(label, 10)
+  const noteEl = card()!.querySelector('em')!
+  expect(noteEl.hasAttribute('data-warn')).toBe(true)
+  expect(noteEl.textContent).toBe('The words are there, but they may not support this claim.')
+})

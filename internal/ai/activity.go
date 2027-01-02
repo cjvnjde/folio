@@ -58,7 +58,7 @@ func (w *work) tell(one Activity) {
 	}
 	// A long page or note comes in several parts, and a note can be edited often.
 	same := func(other Activity) bool {
-		return one.Server == nil && one.Kind != ActivityKindHelper && one.Kind != ActivityKindCode && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did && one.Text != "Read a chat" || other.Note == one.Note)
+		return one.Server == nil && one.Kind != ActivityKindHelper && one.Kind != ActivityKindCode && one.Kind != ActivityKindDecision && other.Text == one.Text && other.Query == one.Query && other.URL == one.URL && other.Path == one.Path && (one.Text != readMemory.Did && one.Text != "Read a chat" || other.Note == one.Note)
 	}
 	if !question && slices.ContainsFunc(w.activity, same) {
 		return
@@ -111,6 +111,9 @@ func (w *work) activityOf(call toolCall, r result) (Activity, bool) {
 	}
 	if t.Name == runPython.Name {
 		return w.pythonActivity(call, r)
+	}
+	if t.Name == screenItems.Name {
+		return w.screenActivity(call, r)
 	}
 	if t.Name == "use_skill" {
 		if r.Failed {
@@ -270,6 +273,11 @@ func doing(t tools.Tool, call toolCall) string {
 	if t.Name == runPython.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
 		if purpose := strings.TrimSpace(args.Purpose); purpose != "" {
 			return "Running Python: " + shorten(purpose, 60) + "…"
+		}
+	}
+	if t.Name == screenItems.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil {
+		if purpose := strings.TrimSpace(args.Purpose); purpose != "" {
+			return "Screening: " + shorten(purpose, 60) + "…"
 		}
 	}
 	if t.Name == makePicture.Name && json.Unmarshal([]byte(call.Function.Arguments), &args) == nil && args.Source != "" {

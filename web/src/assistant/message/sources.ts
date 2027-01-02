@@ -49,6 +49,7 @@ export function connectSources(answer: HTMLElement, sources?: Source[]) {
   for (const link of answer.querySelectorAll<HTMLAnchorElement>('a.source-label')) {
     const source = find(link, sources)
     link.toggleAttribute('data-missing', source?.check === 'missing')
+    link.toggleAttribute('data-unsupported', source?.check === 'unsupported')
     if (source?.page) {
       const at = (address: string) => `${address.split('#')[0]}#page=${source.page}`
       if (link.dataset.note) link.dataset.note = at(link.dataset.note)

@@ -11,13 +11,14 @@ import {
   MessageCircleQuestionMark,
   Pencil,
   Plug,
+  Scale,
   Search,
   Sparkles,
   Terminal,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Activity, ActivityKind, CodeRun, Entry, ServerCall } from '../../api'
+import type { Activity, ActivityKind, CodeRun, Entry, ScreenSummary, ServerCall } from '../../api'
 import { copyText } from '../../ui/clipboard'
 import { notify } from '../../ui/Toasts'
 import { useDone } from '../../ui/useDone'
@@ -38,6 +39,7 @@ const icons: Record<ActivityKind, LucideIcon> = {
   code: Terminal,
   skill: Sparkles,
   app: AppWindow,
+  decision: Scale,
 }
 const outcomes: Partial<Record<ServerCall['status'], string>> = {
   declined: 'Not allowed',
@@ -177,10 +179,70 @@ function Helper({ item, entries }: { item: Activity; entries: Entry[] }) {
   )
 }
 
+/** One bulk decision screening call. Expands inline to show matched and non-matched items. */
+function DecisionItem({ item, screen }: { item: Activity; screen: ScreenSummary }) {
+  const { text, query, note } = item
+  const matched = screen.matched ?? []
+  const other = screen.other ?? []
+  const matchedCount = matched.length + (screen.matchedMore ?? 0)
+  const otherCount = other.length + (screen.otherMore ?? 0)
+  const hasDetails = matchedCount > 0 || otherCount > 0
+  const line = (
+    <>
+      {text} {query && `“${query}”`} {note && <small>{note}</small>}
+    </>
+  )
+  return (
+    <li>
+      <Scale size={14} />
+      {hasDetails ? (
+        <details className="ai-helped ai-screen-row">
+          <summary>
+            {line} <ChevronRight size={12} />
+          </summary>
+          <div className="ai-screen-panel">
+            {matchedCount > 0 && (
+              <div>
+                <span className="ai-screen-yes">
+                  {screen.matchedLabel || 'Yes'} ({matchedCount})
+                </span>
+                {matched.length > 0 && (
+                  <>
+                    {' · '}
+                    {matched.join(', ')}
+                    {screen.matchedMore ? `, +${screen.matchedMore} more` : ''}
+                  </>
+                )}
+              </div>
+            )}
+            {otherCount > 0 && (
+              <div>
+                <span className="ai-screen-no">
+                  {screen.otherLabel || 'No'} ({otherCount})
+                </span>
+                {other.length > 0 && (
+                  <>
+                    {' · '}
+                    {other.join(', ')}
+                    {screen.otherMore ? `, +${screen.otherMore} more` : ''}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+      ) : (
+        <span>{line}</span>
+      )}
+    </li>
+  )
+}
+
 function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
-  const { kind, text, query, url, path, server, code, changes } = item
+  const { kind, text, query, url, path, server, code, changes, screen } = item
   if (kind === 'helper') return <Helper item={item} entries={entries} />
   if (kind === 'code' && code) return <CodeItem item={item} run={code} entries={entries} />
+  if (kind === 'decision' && screen) return <DecisionItem item={item} screen={screen} />
   if (kind === 'plan')
     return (
       <li>
@@ -191,7 +253,8 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
   const file =
     path && entries.find((entry) => !entry.deleted && entry.kind !== 'folder' && entry.path === path)
   if (kind === 'skill') {
-    const label = item.note || path
+    const auto = item.note?.endsWith(' · auto') ?? false
+    const label = (auto ? item.note!.slice(0, -' · auto'.length) : item.note) || path
     return (
       <li>
         <Icon size={14} />
@@ -203,6 +266,12 @@ function Item({ item, entries }: { item: Activity; entries: Entry[] }) {
             </a>
           ) : (
             label
+          )}
+          {auto && (
+            <>
+              {' '}
+              <small>auto</small>
+            </>
           )}
         </span>
       </li>

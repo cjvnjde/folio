@@ -94,6 +94,7 @@ export type {
   Personal,
   PersonalChange,
   Remembered,
+  ScreenSummary,
   Source,
   ModelCost,
   ModelChoice,

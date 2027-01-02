@@ -300,6 +300,7 @@ func (s *Service) runTask(ctx context.Context, p plan, allow []ServerTool, now t
 		result.Failed, result.Text = true, err.Error()
 		return result, false
 	}
+	s.routeBeforeTurn(ctx, w)
 	final, err := s.generate(ctx, w, func(RunEvent) {})
 	result.Calls = w.calls
 	if ctx.Err() != nil {

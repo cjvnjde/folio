@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
 import { Check, ChevronDown, Plus, RefreshCw, Search } from 'lucide-react'
 import type { AvailableModel, ModelPrice, ProviderInfo } from '../api'
@@ -60,6 +60,7 @@ export function ModelPicker(props: ModelPickerProps) {
   } = props
   const isSelect = 'onSelect' in props
   const fits = isSelect ? props.fits : props.use.fits
+  const section = isSelect ? undefined : props.use.section
   const taken = isSelect ? undefined : props.taken
   const current = isSelect ? props.value : ''
 
@@ -88,7 +89,11 @@ export function ModelPicker(props: ModelPickerProps) {
         : allFitting.filter((model) => splitModelRef(model.id).providerId === selectedProvider),
     [allFitting, selectedProvider],
   )
-  const found = useMemo(() => matching(fitting, typed), [fitting, typed])
+  const found = useMemo(() => {
+    const matched = matching(fitting, typed)
+    if (!section) return matched
+    return matched.toSorted((a, b) => section(a).rank - section(b).rank)
+  }, [fitting, typed, section])
   // The list keeps its content while it fades.
   const last = useRef(found)
   if (open) last.current = found
@@ -234,17 +239,29 @@ export function ModelPicker(props: ModelPickerProps) {
                   setLimit(limit + page)
               }}
             >
-              {(model: AvailableModel) => (
-                <Combobox.Item key={model.id} value={model}>
-                  <ModelName
-                    id={model.id}
-                    providers={providers}
-                    provider={multi ? model.provider : undefined}
-                  />
-                  {model.price && <small>{costs(model.price)}</small>}
-                  {isSelect && model.id === current && <Check size={15} className="model-picked" />}
-                </Combobox.Item>
-              )}
+              {(model: AvailableModel, index: number) => {
+                const sec = section?.(model)
+                const prev = index > 0 ? section?.(shown[index - 1]) : undefined
+                const heading = sec && sec.label !== prev?.label ? sec.label : undefined
+                return (
+                  <Fragment key={model.id}>
+                    {heading && (
+                      <div className="model-picker-section" role="presentation">
+                        {heading}
+                      </div>
+                    )}
+                    <Combobox.Item value={model}>
+                      <ModelName
+                        id={model.id}
+                        providers={providers}
+                        provider={multi ? model.provider : undefined}
+                      />
+                      {model.price && <small>{costs(model.price)}</small>}
+                      {isSelect && model.id === current && <Check size={15} className="model-picked" />}
+                    </Combobox.Item>
+                  </Fragment>
+                )
+              }}
             </Combobox.List>
             {!found.length && open && (
               <div className="muted model-none" role="status">

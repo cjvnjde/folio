@@ -207,6 +207,7 @@ export function buildSettingsIndex({
         const chatNames = chatIds.map(shortModelName).join(' ')
         const pictureNames = config.imageModels.map(shortModelName).join(' ')
         const voiceName = config.voiceModel ? shortModelName(config.voiceModel) : ''
+        const decisionName = config.decisionModel ? shortModelName(config.decisionModel) : ''
         const wordsName = config.wordsModel ? shortModelName(config.wordsModel) : ''
         items.push(
           {
@@ -235,6 +236,15 @@ export function buildSettingsIndex({
             description: 'Model for transcribing voice notes and dictation',
             keywords: `models audio transcription dictation speech microphone ${voiceName} ${config.voiceModel}`,
             status: voiceName || 'Off',
+          },
+          {
+            id: 'models-decisions',
+            area: 'AI',
+            subpage: 'Models',
+            title: 'Decisions',
+            description: 'Rerank search results, check cited claims, auto-load skills, and screen notes',
+            keywords: `models decision rerank claims sources verify skills routing screen bulk ${decisionName} ${config.decisionModel ?? ''}`,
+            status: decisionName || 'Off',
           },
           {
             id: 'models-words',

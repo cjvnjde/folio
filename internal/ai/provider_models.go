@@ -5,6 +5,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 var errCatalog = errors.New("The AI provider returned an invalid or oversized model list.")
@@ -19,16 +23,25 @@ func catalogError(err error) error {
 
 // able notes what exactly the models of a list can do, and adds those that are new.
 func able(models, list []AvailableModel, can func(*AvailableModel) *bool) []AvailableModel {
+	for i := range models {
+		*can(&models[i]) = false
+	}
+	return addAbility(models, list, can)
+}
+
+// addAbility sets can=true for models present in list, adding new models without
+// clearing can on models that already advertised it.
+func addAbility(models, list []AvailableModel, can func(*AvailableModel) *bool) []AvailableModel {
 	at := make(map[string]int, len(models))
 	for i := range models {
 		at[models[i].ID] = i
-		*can(&models[i]) = false
 	}
 	for _, m := range list {
 		i, ok := at[m.ID]
 		if !ok {
 			i = len(models)
 			models = append(models, AvailableModel{ID: m.ID, Levels: []string{}, Window: m.Window, price: m.price})
+			at[m.ID] = i
 		} else {
 			if models[i].price == nil && m.price != nil {
 				models[i].price = m.price
@@ -51,6 +64,7 @@ func parseModel(raw jsontext.Value) (AvailableModel, error) {
 		SupportedEfforts []string       `json:"supported_reasoning_efforts"`
 		ThinkingLevels   []string       `json:"thinking_levels"`
 		Capabilities     jsontext.Value `json:"capabilities"`
+		Architecture     jsontext.Value `json:"architecture"`
 		ContextLength    jsontext.Value `json:"context_length"`
 		Pricing          jsontext.Value `json:"pricing"`
 	}
@@ -66,12 +80,29 @@ func parseModel(raw jsontext.Value) (AvailableModel, error) {
 	if wire.Capabilities.Kind() == '{' && json.Unmarshal(wire.Capabilities, &caps) != nil {
 		return AvailableModel{}, errCatalog
 	}
-	m := AvailableModel{ID: wire.ID, Chat: caps.Chat == nil || *caps.Chat, Image: caps.Image == nil || *caps.Image, price: parsePrice(wire.Pricing)}
+	var arch struct {
+		OutputModalities []string `json:"output_modalities"`
+	}
+	if wire.Architecture.Kind() == '{' {
+		_ = json.Unmarshal(wire.Architecture, &arch)
+	}
+	hasDecisionModality := slices.ContainsFunc(arch.OutputModalities, func(s string) bool {
+		return strings.EqualFold(s, "decisions")
+	})
+	hasTextModality := slices.ContainsFunc(arch.OutputModalities, func(s string) bool {
+		return strings.EqualFold(s, "text")
+	})
+	isDecision := hasDecisionModality || schemas.DefaultSupportsDecisions(wire.ID)
+	isChat := caps.Chat == nil || *caps.Chat
+	if caps.Chat == nil && isDecision && !hasTextModality {
+		isChat = false
+	}
+	m := AvailableModel{ID: wire.ID, Chat: isChat, Image: caps.Image == nil || *caps.Image, Decision: isDecision, price: parsePrice(wire.Pricing)}
 	// A list without it, or with something else there, is still a list of models.
 	if json.Unmarshal(wire.ContextLength, &m.Window) != nil || m.Window < 0 {
 		m.Window = 0
 	}
-	if caps.Reasoning != nil && !*caps.Reasoning {
+	if (caps.Reasoning != nil && !*caps.Reasoning) || (isDecision && !isChat) {
 		m.Levels = []string{}
 	} else {
 		for _, levels := range [][]string{wire.Efforts, wire.SupportedEfforts, wire.ThinkingLevels, caps.Efforts} {

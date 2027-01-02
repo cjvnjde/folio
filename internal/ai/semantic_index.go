@@ -109,9 +109,10 @@ type searchIndexer struct {
 	// resting has the changed notes that wait until nobody writes in them, since when.
 	resting map[string]time.Time
 
-	qMu        sync.Mutex
-	queryCache []cachedQueryVec
-	queryError error // of the last search, if it failed
+	qMu         sync.Mutex
+	queryCache  []cachedQueryVec
+	rerankCache []cachedRerank
+	queryError  error // of the last search, if it failed
 }
 
 func newSearchIndexer() *searchIndexer {

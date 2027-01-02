@@ -4,6 +4,7 @@ import {
   available,
   chat,
   choicesOf,
+  decisions,
   effortOf,
   levelsOf,
   lists,
@@ -33,6 +34,7 @@ const saved: ModelSettings = {
   imageModels: ['c'],
   voiceModel: 'b',
   wordsModel: 'b',
+  decisionModel: '',
   prices: {},
   advanced: { model: 'a', effort: 'high' },
   cheap: { model: 'b', effort: '' },
@@ -46,6 +48,7 @@ const none: ModelSettings = {
   imageModels: [],
   voiceModel: '',
   wordsModel: '',
+  decisionModel: '',
   prices: {},
   advanced: nobody,
   cheap: nobody,
@@ -132,6 +135,19 @@ describe('Turning models on and off', () => {
     expect(voice.on(voice.add(one, model('b')))).toEqual(['b'])
     expect(voice.on(one)).toEqual(['a'])
     expect(voice.remove(one, 'a')).toEqual(none)
+  })
+
+  it('accepts native decision models and chat models for Decisions', () => {
+    const native = model('gemini-decision-2', { chat: false, image: false, voice: false, decision: true })
+    const chatOnly = model('chat-a', { chat: true, decision: false })
+    const voiceOnly = model('whisper', { chat: false, image: false, voice: true, decision: false })
+    expect(decisions.fits(native)).toBe(true)
+    expect(decisions.fits(chatOnly)).toBe(true)
+    expect(decisions.fits(voiceOnly)).toBe(false)
+    expect(decisions.section!(native).rank).toBeLessThan(decisions.section!(chatOnly).rank)
+    const one = decisions.add(none, native)
+    expect(decisions.on(one)).toEqual(['gemini-decision-2'])
+    expect(decisions.remove(one, 'gemini-decision-2')).toEqual(none)
   })
 })
 

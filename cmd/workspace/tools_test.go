@@ -35,7 +35,7 @@ import (
 // how to add a tool. Don't make this list longer to get a test to pass: what
 // one AI can do, the other one should be able to do too.
 var (
-	onlyAssistant = []string{"control_app", "remember", "read_memory", "open_server", "save_file", "run_python", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced", "update_plan", "ask_owner", "pin_finding"}
+	onlyAssistant = []string{"control_app", "remember", "read_memory", "open_server", "save_file", "run_python", "make_picture", "edit_image", "draw_on_image", "search_chats", "ask_helpers", "ask_advanced", "screen_items", "update_plan", "ask_owner", "pin_finding"}
 	onlyMCP       = []string{"upload_asset", "clear_trash", "git_status", "git_sync", "list_ai_logs", "read_ai_log", "list_ai_chats", "read_ai_chat"}
 	extra         = []string{"finalReply", "expectedRevision", "idempotencyKey"}
 )
@@ -201,7 +201,7 @@ func ofAssistant(t *testing.T, store *vault.Store) map[string]offered {
 		method, path string
 		body         any
 	}{
-		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}, "expert": {}}, Advanced: ai.ModelChoice{Model: "expert"}, ImageModel: "model", ImageModels: []string{"model"}}},
+		{"PUT", "/api/ai/models", ai.ModelSettings{Model: "model", Models: map[string][]string{"model": {}, "expert": {}}, Advanced: ai.ModelChoice{Model: "expert"}, ImageModel: "model", ImageModels: []string{"model"}, DecisionModel: "model"}},
 		{"PUT", "/api/ai/memories/line", ai.MemoryText{Text: "A line", Details: &details}},
 		{"POST", "/api/ai/runs", ai.RunRequest{ID: "run", DocumentID: "main", BaseRevision: 1, Hash: hash(nil), Prompt: topics.String()}},
 		{"GET", "/api/ai/runs/run/events", nil}, // until the run is over

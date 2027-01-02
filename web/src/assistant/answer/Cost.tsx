@@ -6,7 +6,11 @@ import { money } from '../../lib/money'
 /** The part of the ID that tells one model from another. */
 const nameOf = (id: string) => shortModelName(id)
 
-const helps: Partial<Record<ModelCost['role'], string>> = { advanced: 'advice', cheap: 'helpers' }
+const helps: Partial<Record<ModelCost['role'], string>> = {
+  advanced: 'advice',
+  cheap: 'helpers',
+  decision: 'decisions',
+}
 
 function details({ calls, read, cached, written }: ModelCost) {
   const again = read && cached ? `, ${Math.round((100 * cached) / read)}% of it from the cache` : ''

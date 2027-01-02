@@ -20,7 +20,7 @@ import (
 // Add a tool there, not here, unless an MCP client can't have it: contributing/tools.md.
 
 // Own are the tools that only the assistant has.
-var Own = []tools.Tool{controlApp, rememberTool, readMemory, openServer, saveFile, runPython, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, updatePlan, askOwner, pinFinding}
+var Own = []tools.Tool{controlApp, rememberTool, readMemory, openServer, saveFile, runPython, makePicture, editImage, drawOnImage, searchChats, askHelpers, askAdvanced, screenItems, updatePlan, askOwner, pinFinding}
 
 // The arguments that only the assistant's tools have.
 var finalReply = map[string]*jsonschema.Schema{
@@ -77,6 +77,8 @@ func (w *work) tools() []tools.Tool {
 			return (len(w.servers) == 0 && w.sandbox == nil) || w.target != nil
 		case runPython.Name:
 			return w.sandbox == nil || w.target != nil || w.about != nil
+		case screenItems.Name:
+			return !w.canScreen || w.about != nil
 		}
 		if w.target != nil {
 			return !taskTool(t)
@@ -251,6 +253,9 @@ func (w *work) use(ctx context.Context, at int, call toolCall) (answered, error)
 	var got []received
 	if py, ok := fields["python"].(pythonArgs); ok && err == nil && t.Name == runPython.Name {
 		fields, got, err = w.runPython(ctx, c, py)
+	}
+	if sc, ok := fields["screen"].(screenItemsArgs); ok && err == nil && t.Name == screenItems.Name {
+		fields, err = w.runScreenItems(ctx, c, sc)
 	}
 	if tasks, ok := fields["tasks"].([]task); ok {
 		switch t.Name {

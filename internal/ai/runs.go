@@ -279,6 +279,9 @@ func (s *Service) answer(ctx context.Context, r *run, job *work, body []byte) (f
 		s.greet()
 	}
 	job.recall()
+	if err == nil {
+		s.routeBeforeTurn(ctx, job)
+	}
 	job.ask = func(ctx context.Context, call tools.CanvasCall) (tools.CanvasResult, error) {
 		if seen, ok := job.journal.canvas(); ok {
 			return seen, seen.Problem()

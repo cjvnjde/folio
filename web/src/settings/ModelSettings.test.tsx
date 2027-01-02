@@ -309,3 +309,25 @@ it('aborts in-flight getModels on unmount and ignores its result', async () => {
   await act(async () => resolve({ models: [model('lab/a')], config }))
   expect(onSave).not.toHaveBeenCalled()
 })
+
+it('sorts native decision models ahead of chat models and tags Native vs Emulated', async () => {
+  const page = await open([
+    model('lab/a'),
+    model('lab/decider', { chat: false, decision: true }),
+    model('lab/ears', { chat: false, voice: true }),
+  ])
+  await page.click('Add a model: Decisions')
+  expect(page.options()).toEqual(['lab/decider', 'lab/a'])
+  const sections = [...document.querySelectorAll('.model-picker-section')].map((el) => el.textContent)
+  expect(sections).toEqual(['Native decision models', 'Emulated with a chat model'])
+
+  await page.choose('lab/decider')
+  expect(page.rows('Decisions')).toEqual(['lab/decider'])
+  expect(page.find('Decisions')!.querySelector('.model-kind')!.textContent).toBe('Native')
+  await page.click('Save models')
+  expect(vi.mocked(saveModels).mock.lastCall![0].decisionModel).toBe('lab/decider')
+
+  await page.click('Add a model: Decisions')
+  await page.choose('lab/a')
+  expect(page.find('Decisions')!.querySelector('.model-kind')!.textContent).toBe('Emulated')
+})

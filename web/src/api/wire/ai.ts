@@ -357,6 +357,11 @@ export interface ModelSettings {
    */
   wordsModel: string
   /**
+   * DecisionModel evaluates closed-set decisions (search reranking, claim checking,
+   * pre-turn skill/topic routing, and bulk screening). Empty turns those off.
+   */
+  decisionModel?: string
+  /**
    * Prices are what the owner wrote down for models, by their ID. The others have
    * that of a list, or none.
    */
@@ -396,8 +401,16 @@ export const ModelRoleCheap = 'cheap'
  * The image model, which is chosen apart from the others.
  */
 export const ModelRolePicture = 'picture'
+/**
+ * The decision model, used for claim checking, routing, and bulk screening.
+ */
+export const ModelRoleDecision = 'decision'
 export type ModelRole =
-  typeof ModelRoleAdvanced | typeof ModelRoleDefault | typeof ModelRoleCheap | typeof ModelRolePicture
+  | typeof ModelRoleAdvanced
+  | typeof ModelRoleDefault
+  | typeof ModelRoleCheap
+  | typeof ModelRolePicture
+  | typeof ModelRoleDecision
 /**
  * ModelCost is what one model did for an answer, and about what that cost.
  */
@@ -445,6 +458,10 @@ export interface AvailableModel {
   image: boolean
   voice: boolean
   embedding?: boolean
+  /**
+   * Decision reports whether the provider serves this model on a native Decisions endpoint.
+   */
+  decision?: boolean
   /**
    * Levels are its thinking levels. Absent when the provider does not say,
    * empty when the model cannot reason.
@@ -884,7 +901,16 @@ export const SourceCheckMissing = 'missing'
  * The page could not be read.
  */
 export const SourceCheckUnread = 'unread'
-export type SourceCheck = typeof SourceCheckFound | typeof SourceCheckMissing | typeof SourceCheckUnread
+/**
+ * The quoted words are in the source, but the decision model judged they do not
+ * support the surrounding claim.
+ */
+export const SourceCheckUnsupported = 'unsupported'
+export type SourceCheck =
+  | typeof SourceCheckFound
+  | typeof SourceCheckMissing
+  | typeof SourceCheckUnread
+  | typeof SourceCheckUnsupported
 /**
  * Source is a page or a note that an answer cites. In the answer it is a link with
  * the quote as its title.
@@ -1080,6 +1106,10 @@ export const ActivityKindSkill = 'skill'
  * The assistant controlled the Folio app UI (opened a note, changed view, etc.).
  */
 export const ActivityKindApp = 'app'
+/**
+ * The assistant screened or classified items with the decision model.
+ */
+export const ActivityKindDecision = 'decision'
 export type ActivityKind =
   | typeof ActivityKindSearch
   | typeof ActivityKindWeb
@@ -1093,6 +1123,7 @@ export type ActivityKind =
   | typeof ActivityKindCode
   | typeof ActivityKindSkill
   | typeof ActivityKindApp
+  | typeof ActivityKindDecision
 /**
  * Activity is one thing that the assistant did for an answer. The owner reads it like
  * this: Searched the web for “slow films”, 8 results.
@@ -1138,6 +1169,21 @@ export interface Activity {
    * there once the answer is done and its changes are made.
    */
   changes?: TextChange[]
+  /**
+   * Screen summarizes a bulk decision screening call for collapsible display.
+   */
+  screen?: ScreenSummary
+}
+/**
+ * ScreenSummary lists the matched and non-matched items from a screen_items call.
+ */
+export interface ScreenSummary {
+  matchedLabel?: string
+  otherLabel?: string
+  matched?: string[]
+  other?: string[]
+  matchedMore?: number /* int */
+  otherMore?: number /* int */
 }
 /**
  * CodeRun is one execution in the computation sandbox, kept so the owner can audit

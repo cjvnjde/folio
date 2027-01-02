@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"folio/internal/tools"
+
+	"github.com/maximhq/bifrost/core/schemas"
 )
 
 // ProviderConfig is an AI provider from AI_PROVIDERS.
@@ -66,6 +68,12 @@ type provider interface {
 	searchWithOptions(ctx context.Context, model ModelChoice, query string, results int, engine, mode string) ([]tools.WebResult, used, error)
 	// embed returns L2-normalized embedding vectors for inputs.
 	embed(ctx context.Context, model string, inputs []string, purpose embedPurpose) ([][]float32, error)
+}
+
+// decider is implemented by providers that can evaluate closed-set Decisions requests
+// (natively on decision endpoints or emulated over chat models via Bifrost).
+type decider interface {
+	decide(ctx context.Context, req *schemas.BifrostDecisionRequest, emulate bool) (*schemas.BifrostDecisionResponse, used, error)
 }
 
 type embedPurpose int

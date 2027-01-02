@@ -162,6 +162,25 @@
 .ai-code-sub > .ai-code-block {
   margin-top: 5px;
 }
+/* Bulk decision screening breakdown inside Worked for. */
+.ai-did .ai-screen-row {
+  flex: 1;
+}
+.ai-screen-panel {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  font-size: 12px;
+}
+.ai-screen-yes {
+  color: var(--green);
+  font-weight: 550;
+}
+.ai-screen-no {
+  color: var(--muted);
+}
 /* Always there, and as high as its line. */
 .ai-did .ai-show-edits {
   position: relative;

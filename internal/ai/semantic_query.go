@@ -65,6 +65,12 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) ([]v
 	}
 	defer rows.Close()
 
+	hasDecision := s.hasDecisionModel()
+	minCosine := float32(semanticMinCosine)
+	if hasDecision {
+		minCosine = float32(semanticRerankMinCosine)
+	}
+
 	bestByEntry := make(map[string]semanticCandidate)
 	for rows.Next() {
 		if ctx.Err() != nil {
@@ -84,7 +90,7 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) ([]v
 			continue
 		}
 		sim := dotProductBlob(qVec, blob)
-		if sim < semanticMinCosine {
+		if sim < minCosine {
 			continue
 		}
 		prev, seen := bestByEntry[entryID]
@@ -119,6 +125,17 @@ func (s *Service) SemanticSearch(ctx context.Context, query, folder string) ([]v
 		}
 		return strings.Compare(a.hit.Path, b.hit.Path)
 	})
+	if hasDecision {
+		pool := semList
+		if len(pool) > semanticRerankMax {
+			pool = pool[:semanticRerankMax]
+		}
+		if reranked, ok := s.rerankSemantic(ctx, query, folder, pool); ok {
+			semList = reranked
+		} else {
+			semList = slices.DeleteFunc(semList, func(c semanticCandidate) bool { return c.sim < semanticMinCosine })
+		}
+	}
 	if len(semList) > semanticMaxHits {
 		semList = semList[:semanticMaxHits]
 	}

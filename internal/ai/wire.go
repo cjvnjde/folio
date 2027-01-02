@@ -298,6 +298,9 @@ type ModelSettings struct {
 	VoiceModel string `json:"voiceModel"`
 	// WordsModel suggests the next words while the owner writes. Empty turns that off.
 	WordsModel string `json:"wordsModel"`
+	// DecisionModel evaluates closed-set decisions (search reranking, claim checking,
+	// pre-turn skill/topic routing, and bulk screening). Empty turns those off.
+	DecisionModel string `json:"decisionModel,omitempty"`
 	// Prices are what the owner wrote down for models, by their ID. The others have
 	// that of a list, or none.
 	Prices map[string]ModelPrice `json:"prices,omitempty"`
@@ -330,10 +333,12 @@ const (
 	ModelRoleCheap    ModelRole = "cheap"
 	// The image model, which is chosen apart from the others.
 	ModelRolePicture ModelRole = "picture"
+	// The decision model, used for claim checking, routing, and bulk screening.
+	ModelRoleDecision ModelRole = "decision"
 )
 
 // roles in the order in which the owner sees them.
-var roles = []ModelRole{ModelRoleDefault, ModelRoleAdvanced, ModelRoleCheap, ModelRolePicture}
+var roles = []ModelRole{ModelRoleDefault, ModelRoleAdvanced, ModelRoleCheap, ModelRoleDecision, ModelRolePicture}
 
 // ModelCost is what one model did for an answer, and about what that cost.
 type ModelCost struct {
@@ -370,6 +375,8 @@ type AvailableModel struct {
 	Image      bool   `json:"image"`
 	Voice      bool   `json:"voice"`
 	Embedding  bool   `json:"embedding,omitzero"`
+	// Decision reports whether the provider serves this model on a native Decisions endpoint.
+	Decision bool `json:"decision,omitzero"`
 	// Levels are its thinking levels. Absent when the provider does not say,
 	// empty when the model cannot reason.
 	Levels []string `json:"levels,omitzero"`
@@ -691,6 +698,9 @@ const (
 	SourceCheckMissing SourceCheck = "missing"
 	// The page could not be read.
 	SourceCheckUnread SourceCheck = "unread"
+	// The quoted words are in the source, but the decision model judged they do not
+	// support the surrounding claim.
+	SourceCheckUnsupported SourceCheck = "unsupported"
 )
 
 // Source is a page or a note that an answer cites. In the answer it is a link with
@@ -828,6 +838,8 @@ const (
 	ActivityKindSkill ActivityKind = "skill"
 	// The assistant controlled the Folio app UI (opened a note, changed view, etc.).
 	ActivityKindApp ActivityKind = "app"
+	// The assistant screened or classified items with the decision model.
+	ActivityKindDecision ActivityKind = "decision"
 )
 
 // Activity is one thing that the assistant did for an answer. The owner reads it like
@@ -857,8 +869,20 @@ type Activity struct {
 	// Changes are what the answer changed in the text of the file at Path. They are
 	// there once the answer is done and its changes are made.
 	Changes []TextChange `json:"changes,omitempty"`
+	// Screen summarizes a bulk decision screening call for collapsible display.
+	Screen *ScreenSummary `json:"screen,omitempty"`
 
 	file string // ID of the one whose text the call changed
+}
+
+// ScreenSummary lists the matched and non-matched items from a screen_items call.
+type ScreenSummary struct {
+	MatchedLabel string   `json:"matchedLabel,omitempty"`
+	OtherLabel   string   `json:"otherLabel,omitempty"`
+	Matched      []string `json:"matched,omitempty"`
+	Other        []string `json:"other,omitempty"`
+	MatchedMore  int      `json:"matchedMore,omitzero"`
+	OtherMore    int      `json:"otherMore,omitzero"`
 }
 
 // CodeRun is one execution in the computation sandbox, kept so the owner can audit

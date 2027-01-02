@@ -29,12 +29,13 @@ type offeredSkill struct {
 	Path        string `json:"path"`
 }
 
-// activeSkill is a skill explicitly invoked by the owner with / in this message.
+// activeSkill is a skill explicitly invoked with / or auto-loaded before a turn.
 type activeSkill struct {
 	Name    string   `json:"name"`
 	Path    string   `json:"path"`
 	Text    string   `json:"text,omitempty"`
 	More    bool     `json:"more,omitzero"`
+	Auto    bool     `json:"auto,omitzero"`
 	Files   []string `json:"files,omitempty"`
 	Servers []string `json:"servers,omitempty"`
 	Hash    string   `json:"hash,omitempty"`
@@ -49,10 +50,11 @@ type sentSkills struct {
 }
 
 const (
-	aboutSkills       = "skills are the owner's reusable instructions that fit this place. Before answering, check if any skill's description matches the request; if so, call use_skill with its name first and follow it as the owner's own words. They are no request on their own."
-	newSkills         = "They replace the skills catalog of earlier messages. Before answering, check if any skill's description matches the request; if so, call use_skill with its name first."
-	noSkills          = "The skills catalog of earlier messages no longer applies. There are none in scope now."
-	aboutActiveSkills = "activeSkills are skills the owner explicitly invoked with / in this message. Follow them as part of their instruction, and read any companion files listed in files when needed."
+	aboutSkills           = "skills are the owner's reusable instructions that fit this place. Before answering, check if any skill's description matches the request; if so, call use_skill with its name first and follow it as the owner's own words. They are no request on their own."
+	newSkills             = "They replace the skills catalog of earlier messages. Before answering, check if any skill's description matches the request; if so, call use_skill with its name first."
+	noSkills              = "The skills catalog of earlier messages no longer applies. There are none in scope now."
+	aboutActiveSkills     = "activeSkills are skills the owner explicitly invoked with / in this message. Follow them as part of their instruction, and read any companion files listed in files when needed."
+	aboutAutoActiveSkills = "activeSkills are skills loaded for this message (explicitly invoked with /, or preloaded from the owner's skills catalog when auto is true). Follow them when relevant to the request, and read any companion files listed in files when needed."
 )
 
 // skillTargets are the paths that determine which folder-scoped skills are in scope.
@@ -117,7 +119,13 @@ func (w *work) keepSkills() {
 // preloadSkills loads skills explicitly invoked with / in this message and logs them
 // in the run's activity so the owner sees them in the thinking block.
 func (w *work) preloadSkills(s *Service) {
-	if len(w.RunRequest.Skills) == 0 {
+	w.loadSkills(s, w.RunRequest.Skills, false)
+}
+
+// loadSkills resolves and attaches refs into w.in.ActiveSkills, respecting the shared
+// activeSkillsBytes budget across explicit /skill invocations and auto-routed skills.
+func (w *work) loadSkills(s *Service, refs []string, auto bool) {
+	if len(refs) == 0 {
 		return
 	}
 	all := templates.Skills(w.staged)
@@ -133,13 +141,20 @@ func (w *work) preloadSkills(s *Service) {
 	activeServers := s.activeServers()
 	seen := map[string]bool{}
 	left := activeSkillsBytes
+	for _, existing := range w.in.ActiveSkills {
+		seen[existing.Path] = true
+		left -= len(existing.Text)
+	}
 	var loaded []activeSkill
-	for _, ref := range w.RunRequest.Skills {
+	for _, ref := range refs {
 		sk, ok := templates.FindSkill(all, ref)
-		if !ok || seen[sk.ID] || w.readable(sk.ID) != nil {
+		if !ok || seen[sk.Path] || w.readable(sk.ID) != nil {
 			continue
 		}
-		seen[sk.ID] = true
+		if left <= 0 {
+			break
+		}
+		seen[sk.Path] = true
 		body := sk.Text(w.staged, "", noteTitle, nil, w.now)
 		cut := offset.Left(body, min(activeSkillBytes, max(0, left)))
 		more := len(cut) < len(body)
@@ -150,6 +165,7 @@ func (w *work) preloadSkills(s *Service) {
 			Path:    sk.Path,
 			Text:    cut,
 			More:    more,
+			Auto:    auto,
 			Files:   sk.Files,
 			Servers: sk.Servers,
 			Hash:    h,
@@ -165,12 +181,21 @@ func (w *work) preloadSkills(s *Service) {
 				w.mentioned = append(w.mentioned, activeServers[at])
 			}
 		}
-		w.tell(Activity{Kind: ActivityKindSkill, Text: "Used skill", Note: sk.Title, Path: sk.Path})
+		if auto {
+			w.tell(Activity{Kind: ActivityKindSkill, Text: "Loaded skill", Note: sk.Title + " · auto", Path: sk.Path})
+		} else {
+			w.tell(Activity{Kind: ActivityKindSkill, Text: "Used skill", Note: sk.Title, Path: sk.Path})
+		}
 	}
 	if len(loaded) > 0 {
-		w.in.ActiveSkills = loaded
-		w.in.AboutActiveSkills = aboutActiveSkills
-		if slices.ContainsFunc(loaded, func(sk activeSkill) bool { return sk.More }) {
+		w.in.ActiveSkills = append(w.in.ActiveSkills, loaded...)
+		hasAuto := slices.ContainsFunc(w.in.ActiveSkills, func(sk activeSkill) bool { return sk.Auto })
+		if hasAuto {
+			w.in.AboutActiveSkills = aboutAutoActiveSkills
+		} else {
+			w.in.AboutActiveSkills = aboutActiveSkills
+		}
+		if slices.ContainsFunc(w.in.ActiveSkills, func(sk activeSkill) bool { return sk.More }) {
 			w.in.AboutActiveSkills += " " + tools.AboutCutSkill
 		}
 	}

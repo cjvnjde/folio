@@ -54,7 +54,7 @@ Open **Settings → AI → Models**. It lists the models that are on, by what th
 
 ![The AI settings with the models that are on. A search over the models of the provider is open beside Chat, with the price of each one](../images/ai-models.webp)
 
-1. Choose the plus beside **Chat**, **Pictures**, **Voice** or **Suggested words**, search and choose a model. The prices are in dollars per million tokens, for what the model reads and what it writes.
+1. Choose the plus beside **Chat**, **Pictures**, **Voice**, **Decisions** or **Suggested words**, search and choose a model. The prices are in dollars per million tokens, for what the model reads and what it writes.
 2. Turn on as many as you like for chat and pictures. The star makes one the default. In the chat you can switch.
 3. Choose how much a chat model thinks. A click on its name shows which levels you can choose from in the chat.
 4. Choose models [for hard and for simple work](#use-a-strong-and-a-cheap-model) if you like. Then **Save models**.
@@ -66,6 +66,7 @@ The choice counts for all your devices. No restart is needed.
 | **Chat** | Answers, and all work with your notes | It can use tools. If it sees pictures too, you can ask about images and scanned pages. With a large context, long chats and notes stay whole |
 | **Pictures** | [Makes and changes pictures](pictures.md) | It makes a picture from words. To change one, it also has to take a picture |
 | **Voice** | Turns what you [dictate](../write/voice-notes.md) into text | It writes down speech, through `/audio/transcriptions`. If you mix languages, it has to keep each one instead of translating. With OpenRouter, one is on from the start |
+| **Decisions** | Optional. Reranks semantic search results, checks whether cited quotes support their claims, auto-loads matching [skills](skills.md), and lets the assistant screen notes in bulk. Off without a model | A dedicated decision model for speed and calibrated probabilities, or any fast chat model (emulated automatically) |
 | **Suggested words** | Shows [how a sentence could go on](../write/suggested-words.md) while you write. Off without a model | It answers in about half a second without thinking, follows instructions exactly, and uses the text below the caret. [See why](../write/suggested-words.md#what-the-model-needs) |
 
 ### Use a strong and a cheap model

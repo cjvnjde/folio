@@ -34,6 +34,7 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	w.prove = func(ctx context.Context, note string, cited []links.Citation) []Source {
 		return s.prove(ctx, w, note, cited)
 	}
+	w.decide = s.decide
 	w.desk = new(sync.RWMutex)
 	w.connect(ctx)
 	defer func() { w.session.Close() }() // It can open later.
@@ -63,11 +64,11 @@ func (s *Service) generate(ctx context.Context, w *work, send func(RunEvent)) (R
 	final.UI = w.uiActions()
 	final.Tasks = w.prepared()
 	final.Remembered = w.kept
-	final.Cost = s.bill(ctx, w.spent)
 	if w.inChat() && w.target == nil {
-		final.Sources = s.prove(ctx, w, w.noteID(), links.Citations(reply))
+		final.Sources = s.proveReply(ctx, w, w.noteID(), reply, links.Citations(reply))
 		final.ContextUsed, final.ContextLimit = s.contextUsage(ctx, w)
 	}
+	final.Cost = s.bill(ctx, w.spent)
 	if notice != "" {
 		final.Reply += "\n\nContext: " + notice
 	}

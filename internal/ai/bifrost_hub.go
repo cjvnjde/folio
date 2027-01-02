@@ -136,8 +136,8 @@ func (h *bifrostHub) GetConfigForProvider(providerKey schemas.ModelProvider) (*s
 			MaxConnsPerHost:                64,
 		},
 		ConcurrencyAndBufferSize: schemas.ConcurrencyAndBufferSize{
-			Concurrency: 32,
-			BufferSize:  64,
+			Concurrency: 16,
+			BufferSize:  32,
 		},
 		Logger: quietBifrostLogger{},
 	}
@@ -231,7 +231,12 @@ func (h *bifrostHub) syncProviders(active []*bifrostProvider) {
 		h.bridge.removeSlot(id)
 	}
 	for _, p := range active {
-		_ = h.register(p)
+		h.mu.RLock()
+		already := p.bifrostKey != "" && h.slots[p.bifrostKey] == p
+		h.mu.RUnlock()
+		if !already {
+			_ = h.register(p)
+		}
 	}
 }
 
@@ -948,9 +953,13 @@ func classifyGeminiBifrostModel(id string, item schemas.Model) AvailableModel {
 	canGenerate := hasMethod("generateContent")
 	canPredict := hasMethod("predict")
 	canEmbed := hasMethod("embedContent")
+	canDecide := hasMethod("createDecision") || schemas.IsGeminiDecisionModel(lower)
 	thinking := item.Reasoning != nil && item.Reasoning.Supported != nil && *item.Reasoning.Supported
 
 	switch {
+	case canDecide:
+		m.Decision = true
+		m.Levels = []string{}
 	case schemas.IsImagenModel(lower) || (canPredict && !canGenerate && strings.Contains(lower, "imagen")):
 		m.Image = true
 		m.Levels = []string{}
@@ -1025,6 +1034,12 @@ func (p *bifrostProvider) listOpenAIModels(ctx context.Context) ([]AvailableMode
 	if p.router {
 		if embeds, err := p.modelsAt(ctx, "/embeddings/models"); err == nil {
 			models = able(models, embeds, func(m *AvailableModel) *bool { return &m.Embedding })
+		}
+		if decs, err := p.modelsAt(ctx, "/models?output_modalities=decisions"); err == nil {
+			decs = slices.DeleteFunc(decs, func(m AvailableModel) bool { return !m.Decision })
+			if len(decs) > 0 {
+				models = addAbility(models, decs, func(m *AvailableModel) *bool { return &m.Decision })
+			}
 		}
 	} else {
 		for i := range models {
@@ -1417,4 +1432,70 @@ func (p *bifrostProvider) transcribeOpenAI(ctx context.Context, model string, au
 		return "", errTranscript
 	}
 	return strings.TrimSpace(strings.ReplaceAll(*out.Text, "\x00", "")), nil
+}
+
+// decide evaluates a closed-set Decisions request through Bifrost, either natively on
+// the provider's Decisions endpoint or emulated through Bifrost's Responses/tool-calling
+// path when emulate is true (or when a provider does not serve Decisions natively).
+func (p *bifrostProvider) decide(ctx context.Context, req *schemas.BifrostDecisionRequest, emulate bool) (*schemas.BifrostDecisionResponse, used, error) {
+	if p.endpoint == "" {
+		return nil, used{}, errProvider
+	}
+	r := *req
+	r.Provider = p.bifrostKey
+	if p.protocol == ProviderProtocolGemini {
+		r.Model = normalizeGeminiModel(r.Model)
+	}
+
+	run := func(useEmulation bool) (*schemas.BifrostDecisionResponse, *bridgeCall, *schemas.BifrostError) {
+		call := &bridgeCall{maxBytes: 4 << 20, captureBody: true}
+		bctx, done := p.beginBifrostCtx(ctx, call)
+		defer done()
+		if useEmulation {
+			bctx.SetValue(schemas.BifrostContextKeyChangeRequestType, schemas.ResponsesRequest)
+		}
+		resp, bErr := p.hub.client.DecisionRequest(bctx, &r)
+		return resp, call, bErr
+	}
+
+	resp, call, bErr := run(emulate)
+	if bErr != nil && !emulate && isUnsupportedDecisionErr(bErr) {
+		resp, call, bErr = run(true)
+	}
+	if bErr != nil {
+		return nil, used{}, p.classifyError(call, bErr)
+	}
+	if resp == nil {
+		return nil, used{}, errProvider
+	}
+	u := fromBifrostUsage(resp.Usage)
+	if !u.Billed && call != nil {
+		call.mu.Lock()
+		raw := call.rawBody
+		call.mu.Unlock()
+		var env struct {
+			Usage jsontext.Value `json:"usage"`
+		}
+		if len(raw) > 0 && json.Unmarshal(raw, &env) == nil && len(env.Usage) > 0 {
+			if rawUsed := tally(env.Usage); rawUsed.Billed {
+				u.Cost = rawUsed.Cost
+				u.Billed = true
+			}
+			if u.Read == 0 && u.Written == 0 {
+				u = tally(env.Usage)
+			}
+		}
+	}
+	return resp, u, nil
+}
+
+func isUnsupportedDecisionErr(be *schemas.BifrostError) bool {
+	if be == nil || be.Error == nil {
+		return false
+	}
+	if be.Error.Code != nil && *be.Error.Code == "unsupported_operation" {
+		return true
+	}
+	msg := strings.ToLower(be.Error.Message)
+	return strings.Contains(msg, "not supported") || strings.Contains(msg, "unsupported")
 }

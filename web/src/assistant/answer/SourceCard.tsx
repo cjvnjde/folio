@@ -19,6 +19,7 @@ const checks = {
   found: undefined,
   missing: 'These words are not there. Check this source yourself.',
   unread: 'Folio could not read the page to check these words.',
+  unsupported: 'The words are there, but they may not support this claim.',
 }
 
 function Card({ cited, from, pinned }: { cited: Cited; from: HTMLAnchorElement; pinned: boolean }) {
@@ -49,7 +50,7 @@ function Card({ cited, from, pinned }: { cited: Cited; from: HTMLAnchorElement; 
       </small>
       {title && <strong>{title}</strong>}
       <q>{quote}</q>
-      {note && <em>{note}</em>}
+      {note && <em data-warn={check === 'unsupported' || undefined}>{note}</em>}
       {pinned && (
         <a href={address ?? from.href} {...(address && { target: '_blank', rel: 'noreferrer noopener' })}>
           <ExternalLink size={15} /> Open {opens}

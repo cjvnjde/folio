@@ -7,7 +7,7 @@ import { notify } from '../ui/Toasts'
 import { useExit } from '../ui/useExit'
 import { ChatModelDetails, RoleFields, ThinkingLevel } from './ChatModel'
 import { ModelGroup } from './ModelGroup'
-import { available, chat, choicesOf, pictures, roles, same, voice, words } from './models'
+import { available, chat, choicesOf, decisions, pictures, roles, same, voice, words } from './models'
 import { useCatalog } from './useCatalog'
 import './model-settings.css'
 
@@ -76,6 +76,25 @@ export function ModelSettings({ session, onSave }: { session: Session; onSave: (
       </ModelGroup>
       <ModelGroup {...shared} use={pictures} settingId="models-pictures" />
       <ModelGroup {...shared} use={voice} settingId="models-voice" />
+      <ModelGroup
+        {...shared}
+        use={decisions}
+        settingId="models-decisions"
+        row={(id) => {
+          const entry = models?.find((model) => model.id === id)
+          if (!entry) return null
+          return (
+            <span className={`model-kind${entry.decision ? ' is-native' : ''}`}>
+              {entry.decision ? 'Native' : 'Emulated'}
+            </span>
+          )
+        }}
+      >
+        <small className="muted">
+          Optional. Reranks search results, checks that cited quotes support their claims, auto-loads matching
+          skills, and lets the assistant screen notes in bulk.
+        </small>
+      </ModelGroup>
       <ModelGroup {...shared} use={words} settingId="models-words">
         <small className="muted">
           They come after a pause, and Tab takes them. The text around the caret goes to the model each time.

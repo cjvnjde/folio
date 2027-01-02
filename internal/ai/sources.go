@@ -74,6 +74,16 @@ func (s *Service) prove(ctx context.Context, w *work, note string, cited []links
 	return list
 }
 
+// proveReply verifies quoted passages in a chat reply and, when a Decisions model is
+// configured, checks whether each found quote supports the claim written beside it.
+func (s *Service) proveReply(ctx context.Context, w *work, note, reply string, cited []links.Citation) []Source {
+	list := s.prove(ctx, w, note, cited)
+	if len(list) > 0 && reply != "" && s.hasDecisionModel() {
+		s.verifyClaims(ctx, w, reply, cited, list)
+	}
+	return list
+}
+
 func checked(found bool) SourceCheck {
 	if found {
 		return SourceCheckFound

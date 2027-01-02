@@ -2205,6 +2205,9 @@ input[role='switch']:checked::before {
   font-size: 12px;
   color: var(--danger);
 }
+.source-card > em[data-warn] {
+  color: var(--amber);
+}
 .source-card > a {
   display: flex;
   align-items: center;

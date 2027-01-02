@@ -178,6 +178,7 @@ func (s *Service) normalizeGeminiModelIDs(c ModelSettings) ModelSettings {
 	c.ImageModel = norm(c.ImageModel)
 	c.VoiceModel = norm(c.VoiceModel)
 	c.WordsModel = norm(c.WordsModel)
+	c.DecisionModel = norm(c.DecisionModel)
 	return c
 }
 
@@ -251,6 +252,9 @@ func pruneModels(c ModelSettings, keep func(string) bool) ModelSettings {
 	if !keep(c.WordsModel) {
 		c.WordsModel = ""
 	}
+	if !keep(c.DecisionModel) {
+		c.DecisionModel = ""
+	}
 	return c
 }
 
@@ -284,7 +288,7 @@ func (s *Service) maybeDefaultVoice(providerID, rawURL string) {
 
 // use tells whether a model of this provider is chosen for something.
 func (c ModelSettings) use(providerID string) bool {
-	chosen := slices.Concat(slices.Collect(maps.Keys(c.Models)), c.ImageModels, []string{c.VoiceModel, c.WordsModel})
+	chosen := slices.Concat(slices.Collect(maps.Keys(c.Models)), c.ImageModels, []string{c.VoiceModel, c.WordsModel, c.DecisionModel})
 	return slices.ContainsFunc(chosen, func(ref string) bool {
 		pid, _ := splitModel(ref)
 		return ref != "" && pid == providerID
@@ -345,7 +349,7 @@ func (s *Service) models(w http.ResponseWriter, r *http.Request) {
 	for i := range catalog {
 		if m := &catalog[i]; m.price != nil {
 			m.Price = m.price.shown()
-		} else if listed, ok := s.find(r.Context(), m.ID); ok && m.Chat {
+		} else if listed, ok := s.find(r.Context(), m.ID); ok && (m.Chat || m.Decision) {
 			m.Price = listed.Price.shown()
 		}
 	}
@@ -359,7 +363,7 @@ func (s *Service) putModels(w http.ResponseWriter, r *http.Request) {
 	}
 	// A page from before an update leaves out what it does not know.
 	now := s.Config()
-	choices := ModelSettings{VoiceModel: now.VoiceModel, WordsModel: now.WordsModel, Advanced: now.Advanced, Cheap: now.Cheap}
+	choices := ModelSettings{VoiceModel: now.VoiceModel, WordsModel: now.WordsModel, DecisionModel: now.DecisionModel, Advanced: now.Advanced, Cheap: now.Cheap}
 	if !wire.Read(w, r, &choices, 256<<10) {
 		return
 	}
@@ -481,6 +485,12 @@ func (c ModelSettings) validateWith(catalog []AvailableModel, unreachable map[st
 	}
 	if c.WordsModel != "" && !(isUnreachable(c.WordsModel) && previous.WordsModel == c.WordsModel) && !byID[c.WordsModel].Chat {
 		return errors.New("Choose an available model for suggested words. Reload models if the provider list changed.")
+	}
+	if c.DecisionModel != "" && !(isUnreachable(c.DecisionModel) && previous.DecisionModel == c.DecisionModel) {
+		m := byID[c.DecisionModel]
+		if !m.Decision && !m.Chat {
+			return errors.New("Choose an available decision or chat model. Reload models if the provider list changed.")
+		}
 	}
 	return nil
 }

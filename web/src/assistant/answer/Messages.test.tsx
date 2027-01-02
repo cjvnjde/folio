@@ -663,3 +663,68 @@ it('shows playable audio pills for audio files attached to a sent message', asyn
   expect(pill.querySelector('audio')!.getAttribute('src')).toBe('/files/scramble')
 })
 
+it('shows collapsible bulk screening rows, auto-loaded skills, and decision model cost', async () => {
+  const { doc, options } = workspace(note('hello'), [file('Skills/Weekly Review.md', { id: 'skill-weekly' })])
+  const activity: Activity[] = [
+    { kind: 'skill', text: 'Loaded skill', note: 'Weekly Review · auto', path: 'Skills/Weekly Review.md' },
+    {
+      kind: 'decision',
+      text: 'Screened 6 notes for',
+      query: 'Has open action items',
+      note: '2 matched',
+      screen: {
+        matchedLabel: 'Yes',
+        otherLabel: 'No',
+        matched: ['Roadmap', 'Sync Notes'],
+        other: ['Archive/Retro', 'Journal/May'],
+        otherMore: 2,
+      },
+    },
+  ]
+  const cost: ModelCost[] = [
+    {
+      role: 'default',
+      model: 'lab/chat',
+      calls: 1,
+      read: 1000,
+      cached: 0,
+      written: 100,
+      cost: 0.01,
+      exact: true,
+    },
+    {
+      role: 'decision',
+      model: 'lab/decider',
+      calls: 6,
+      read: 3000,
+      cached: 0,
+      written: 6,
+      cost: 0.0005,
+      exact: true,
+    },
+  ]
+  const folds = { open: { one: true }, toggle: vi.fn() }
+  const { host } = await render(
+    <Messages
+      chat
+      {...{ doc, options, folds }}
+      items={[{ ...said('one'), activity, cost, soFar: { cost: 0.0105, exact: true } }]}
+    />,
+  )
+  const skillRow = host.querySelector('.ai-did li')!
+  expect(skillRow.querySelector('a')!.textContent).toBe('Weekly Review')
+  expect(skillRow.querySelector('small')!.textContent).toBe('auto')
+
+  const screenRow = host.querySelector('.ai-screen-row')!
+  expect(screenRow.querySelector('summary')!.textContent).toContain(
+    'Screened 6 notes for “Has open action items” 2 matched',
+  )
+  expect(screenRow.querySelector('.ai-screen-yes')!.textContent).toBe('Yes (2)')
+  expect(screenRow.querySelector('.ai-screen-no')!.textContent).toBe('No (4)')
+  expect(screenRow.querySelector('.ai-screen-panel')!.textContent).toContain('+2 more')
+
+  const costLines = [...host.querySelectorAll('.ai-cost > div')].map((line) =>
+    [...line.children].map((part) => part.textContent).join(': '),
+  )
+  expect(costLines).toContain('decider decisions: under $0.001')
+})
