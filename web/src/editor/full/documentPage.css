@@ -88,7 +88,7 @@
 .doc-side > .doc-thumb {
   display: block;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--corner-m);
   background: none;
   /* A long presentation has hundreds of them. */
   content-visibility: auto;
@@ -101,7 +101,7 @@
   aspect-ratio: 16 / 9;
   max-height: 100%;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--corner-s);
   font-weight: 400;
   transition:
     border-color var(--quick),

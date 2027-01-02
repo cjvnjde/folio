@@ -221,7 +221,7 @@
     z-index: 7;
     width: 24px;
     height: 24px;
-    border-radius: var(--corner-full);
+    border-radius: calc(var(--corner-m) - 2px);
     border: 1px solid var(--line);
     background: var(--raised);
     color: var(--muted);

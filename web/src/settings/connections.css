@@ -377,7 +377,7 @@
   flex: none;
   padding: 2px 9px;
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   color: var(--muted);
   font-size: 12px;
 }

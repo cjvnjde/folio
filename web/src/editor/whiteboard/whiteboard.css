@@ -116,7 +116,7 @@
   height: var(--button-l);
   padding: 0 16px;
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
+  border-radius: var(--corner-m);
   background: var(--raised);
   box-shadow: var(--shadow);
 }

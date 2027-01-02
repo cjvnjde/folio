@@ -17,7 +17,7 @@
   padding: 4px;
   transform: translateX(-50%);
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) + 1px);
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--fg);
@@ -28,7 +28,7 @@
   height: var(--button-m);
   padding: 0 10px;
   gap: 6px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
 }
 .full-picked > span {
   align-self: center;

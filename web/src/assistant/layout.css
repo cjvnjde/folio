@@ -100,8 +100,13 @@
   width: min(560px, var(--ai-width) - 40px);
   /* It ends below the bar of the page. */
   max-height: calc(100% - 28px - var(--bar-space, 0px) - var(--keyboard, 0px));
-  border-radius: var(--corner-xl);
   z-index: 5;
+}
+.ai-composer:not(.is-docked) {
+  border-radius: var(--corner-xl);
+}
+.typing-tools {
+  border-radius: var(--corner-l);
 }
 .ai-composer.is-docked {
   flex: 1;

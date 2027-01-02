@@ -62,7 +62,7 @@ export function TopBar({
   editTitle: () => void
   showHistory: () => void
   open: (id: string) => Promise<boolean>
-  // A chat has the page. It draws its title in the breadcrumbs and its tools on the right.
+  // A chat has the page. It draws its title in the top bar and its tools on the right.
   chat?: {
     subject?: Entry
     crumb: (place: HTMLElement | null) => void
@@ -80,7 +80,7 @@ export function TopBar({
   const { titled } = useKeys()
   const file = item?.deleted ? undefined : item
   const subject = chat?.subject && !chat.subject.deleted ? chat.subject : undefined
-  const chatFolders = subject ? subject.path.split('/').slice(0, -1) : []
+  const subjectFolder = subject?.kind === 'note' ? subject.path.split('/').slice(0, -1).join('/') : ''
   const covering = useOpenFile()?.id
   const over = covering && doc ? vault.entries.find(({ id }) => id === covering) : undefined
   const threads = (comments && doc?.threads) || []
@@ -130,15 +130,13 @@ export function TopBar({
       )}
       {chat ? (
         <div className="crumbs has-more">
-          {chatFolders.map((name, i) => (
-            <span key={i} className="folder-crumb">
-              <button onClick={() => reveal(chatFolders.slice(0, i + 1).join('/'))}>{name}</button>
-              <ChevronRight size={13} />
-            </span>
-          ))}
           {subject?.kind === 'note' && (
             <span>
-              <button className="file-title" title="Back to the note" onClick={() => void open(subject.id)}>
+              <button
+                className="file-title"
+                title={subjectFolder ? `Back to the note (${subjectFolder})` : 'Back to the note'}
+                onClick={() => void open(subject.id)}
+              >
                 {headerLabel(subject)}
               </button>
               <ChevronRight size={13} />

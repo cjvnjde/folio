@@ -314,7 +314,7 @@
   padding: 0 13px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
+  border-radius: var(--corner-m);
   font-size: 14px;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -742,7 +742,7 @@
   margin-inline: 0;
   height: 28px;
   padding: 0 10px 0 7px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   background-color: color-mix(in srgb, var(--fg) 7%, transparent);
 }
 .folio-together .folio-mic.has-text {
@@ -1224,7 +1224,7 @@
   align-items: center;
   gap: 4px;
   min-height: var(--button-s);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   padding: 4px 7px;
   min-width: 0;
   overflow: hidden;
@@ -1469,7 +1469,7 @@
 .folio-find {
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: var(--corner-xl);
+  border-radius: var(--corner-l);
   box-shadow: var(--shadow);
   color: var(--muted);
   font:
@@ -1496,12 +1496,12 @@
   color: var(--fg);
   flex: 1;
   border: none;
-  border-radius: calc(var(--corner-xl) - 6px);
+  border-radius: var(--corner-m);
   padding: 5px 8px 5px 36px;
   background: transparent;
 }
 .folio-find .icon {
-  border-radius: 50%;
+  border-radius: var(--corner-m);
 }
 .find-divider {
   height: 16px;
@@ -1620,12 +1620,12 @@
   color: var(--fg);
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) + 1px);
   box-shadow: var(--shadow);
 }
 .image-actions button {
   padding: 7px 13px;
-  border-radius: var(--corner-full);
+  border-radius: calc(var(--corner-m) - 2px);
   white-space: nowrap;
 }
 @media (max-width: 480px) {

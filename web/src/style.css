@@ -989,7 +989,6 @@ dialog::backdrop {
   border-radius: calc(var(--corner-m) - 2px);
   padding: 0 7px;
 }
-.crumbs > .file-title:first-child,
 .crumbs > span:first-child button {
   padding-left: 10px;
 }
@@ -1026,17 +1025,6 @@ dialog::backdrop {
 /* Its own name is the last to get shorter. */
 .crumbs.has-more > span {
   flex-shrink: 20;
-}
-/* The folders are the first to go. */
-@container bar (max-width: 640px) {
-  .crumbs.has-more > .folder-crumb {
-    display: none;
-  }
-}
-@container bar (max-width: 1060px) {
-  .topbar:has(.full-row) .folder-crumb {
-    display: none;
-  }
 }
 .crumbs .icon {
   display: grid;
@@ -1875,7 +1863,7 @@ input[role='switch']:checked::before {
     width: var(--outline-width);
     margin: 52px 0 14px calc(12px - (1 - var(--outline-open)) * (var(--outline-width) + 12px));
     opacity: var(--outline-open);
-    border-radius: var(--corner-xl);
+    border-radius: var(--corner-l);
     overflow: hidden;
   }
   .context.review-panel {
@@ -1884,7 +1872,7 @@ input[role='switch']:checked::before {
     width: var(--review-width);
     margin: 52px calc(16px - (1 - var(--review-open)) * (var(--review-width) + 16px)) 14px 0;
     opacity: var(--review-open);
-    border-radius: var(--corner-xl);
+    border-radius: var(--corner-l);
     overflow: hidden;
   }
   .context.chat-panel[inert] {
@@ -1996,7 +1984,7 @@ input[role='switch']:checked::before {
   align-items: flex-start;
   padding-inline: var(--indent) 6px;
   margin-bottom: 1px;
-  border-radius: var(--corner-m);
+  border-radius: calc(var(--corner-m) - 2px);
   color: var(--muted);
   cursor: pointer;
   transition:
@@ -2022,8 +2010,8 @@ input[role='switch']:checked::before {
   content: '';
   position: absolute;
   inset-inline-start: 0;
-  top: 6px;
-  bottom: 6px;
+  top: 7px;
+  bottom: 7px;
   width: 2px;
   border-radius: var(--corner-full);
   background: var(--accent);
@@ -2142,7 +2130,7 @@ input[role='switch']:checked::before {
 .history-panel .history-group button,
 .backlinks-panel .note-navigation button {
   border: 1px solid var(--line);
-  border-radius: var(--corner-l);
+  border-radius: var(--corner-m);
   background: var(--card-surface);
   padding: 11px 12px;
   font-size: 14px;
@@ -2158,7 +2146,7 @@ input[role='switch']:checked::before {
 .folio-dialog {
   --space: 20px;
   padding: 0;
-  border-radius: var(--corner-xl);
+  border-radius: var(--corner-l);
   width: 500px;
   max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
@@ -2404,9 +2392,6 @@ input[role='switch']:checked::before {
     gap: 3px;
     padding-inline: 4px;
   }
-  .crumbs > .file-title:first-child {
-    padding-inline: 8px 0;
-  }
 }
 /* The tools for Markdown leave no room to spare. A phone still needs larger buttons. */
 @container page (max-width: 350px) {
@@ -2500,7 +2485,7 @@ input[role='switch']:checked::before {
   /* The page dims with it. */
   .sheet-dim {
     position: absolute;
-    inset: -100dvh 0 calc(100% - var(--corner-xl));
+    inset: -100dvh 0 calc(100% - var(--corner-l));
     z-index: -1;
     background: var(--dim);
     opacity: calc(1 - tan(atan2(max(0px, var(--down) - var(--rest)), var(--peek))));
@@ -2532,7 +2517,7 @@ input[role='switch']:checked::before {
       calc(clamp(0px, var(--down), var(--rest)) + env(safe-area-inset-bottom));
     overflow: clip;
     /* Its corners get square as it reaches those of the screen. */
-    border-radius: clamp(0px, var(--down), var(--corner-xl)) clamp(0px, var(--down), var(--corner-xl)) 0 0;
+    border-radius: clamp(0px, var(--down), var(--corner-l)) clamp(0px, var(--down), var(--corner-l)) 0 0;
     background: var(--surface);
     box-shadow:
       0 0 0 1px var(--line),

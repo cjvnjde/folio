@@ -44,7 +44,7 @@
   width: var(--button-s);
   height: var(--button-s);
   padding: 0;
-  border-radius: 50%;
+  border-radius: calc(var(--corner-m) - 2px);
   color: var(--muted);
 }
 /* A line and its details look like one field. */

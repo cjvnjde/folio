@@ -14,7 +14,7 @@
   margin-inline: var(--chat-side);
   margin-bottom: max(20px, env(safe-area-inset-bottom));
 }
-/* Its name sits in the breadcrumb pill and its controls sit in the pill on the right. */
+/* Its name sits in the floating title bar on the left and its controls sit on the right. */
 .page:has(.chat-page) .topbar {
   top: var(--pushed, 0px);
 }
@@ -93,6 +93,7 @@
 /* Where there is no room for both, the title gives way more than the model. */
 .crumbs:has(> .chat-crumb) {
   flex-shrink: 3;
+  max-width: min(100%, 520px);
 }
 .topbar .chat-tools {
   margin-left: auto;
