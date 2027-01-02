@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, MessageCircle } from 'lucide-react'
 import type { DocumentView } from '../../api'
 import { useKeys } from '../../ui/commands'
 import { basename } from '../../vault/paths'
+import { holdBottomSpace } from '../parts/bottomHold'
 import { useFileProps, type FilePlace } from '../parts/fullView'
 import { lightInChat } from '../parts/partMarks'
 import { ContentsMenu, ContentsSide } from './DocumentContents'
@@ -47,6 +48,7 @@ export function ReadingPage({ page, entry, view }: OpenDocument) {
   const marks = useRef<HTMLDivElement>(null)
   const place = useReadingPlace({ page, id, view, paged, pictures })
   const { main, text, at, goBack, goTo, turnTo } = place
+  useEffect(() => holdBottomSpace(main.current!, text.current!), [main, text])
   const show = (match: Found) => goTo({ part: match.part, found: match })
   const search = useDocumentSearch({ page, view, at, show, forget: place.forget })
   useArrivals(page, id, view, {

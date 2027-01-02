@@ -19,6 +19,7 @@ import type { OpenedAsset, Vault } from '../../sync/types'
 import { basename } from '../../vault/paths'
 import { buffer, BufferText, changesBetween, exact } from '../text/buffer'
 import { languageOf } from './codeText'
+import { holdBottomSpace } from '../parts/bottomHold'
 import { baseKeys, commandKeys, findCommands, lineCommands } from '../parts/commandKeys'
 import { findPanel } from '../parts/FindPanel'
 import { Opening } from '../parts/Opening'
@@ -123,6 +124,7 @@ export function FileText({
 
   useEffect(() => {
     let view: EditorView | undefined
+    let release: (() => void) | undefined
     let left = false
     async function open() {
       const language = await findLanguage()
@@ -141,6 +143,7 @@ export function FileText({
       })
       if (left) return file
       shown.current = view = mount(file, language)
+      release = holdBottomSpace(view.scrollDOM, view.contentDOM, () => view?.requestMeasure())
       setMissing(undefined)
       isOpen({
         view,
@@ -154,6 +157,7 @@ export function FileText({
     return () => {
       left = true
       shown.current = undefined
+      release?.()
       view?.destroy()
       setMissing({})
       opened.then((file) => file?.close()).catch((error: unknown) => view && report(error))

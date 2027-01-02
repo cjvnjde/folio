@@ -20,6 +20,7 @@ import { useContent } from '../../sync/useContent'
 import { useKeys } from '../../ui/commands'
 import { forInputMethod } from '../../ui/inputMethod'
 import { largestPdf } from '../../vault/fileTypes'
+import { holdBottomSpace } from '../parts/bottomHold'
 import { useFileProps, type FullView } from '../parts/fullView'
 import { tooLarge } from '../parts/blockTools'
 import { FileSearch, FullTools, ToolGroup } from '../parts/FullTools'
@@ -61,8 +62,10 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
     const container = document.createElement('div')
     container.className = 'full-pages'
     container.tabIndex = 0
-    container.append(document.createElement('div'))
+    const pages = document.createElement('div')
+    container.append(pages)
     host.current!.replaceChildren(container)
+    const release = holdBottomSpace(container, pages)
     async function open() {
       if (content.size > largestPdf) throw tooLarge('PDF')
       const url = await assetURL(content.id)
@@ -91,6 +94,7 @@ export function PdfView({ page, entry }: { page: FullView; entry: Entry }) {
     open().catch((error: unknown) => signal.aborted || setProblem(errorMessage(error)))
     return () => {
       ended.abort()
+      release()
       setPaper(undefined)
       setProblem('')
     }

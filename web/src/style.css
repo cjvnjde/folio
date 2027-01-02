@@ -645,6 +645,12 @@ dialog::backdrop {
   inherits: true;
   initial-value: 0;
 }
+/* Extra room kept below a scrolled page after the chat closes, until it scrolls back up. */
+@property --bottom-hold {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 .workspace:has(> .review-panel:not([inert])) {
   --review-open: 1;
 }

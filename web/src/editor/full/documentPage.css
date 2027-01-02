@@ -24,7 +24,7 @@
 }
 .doc-text {
   position: relative;
-  padding-block: calc(var(--bar) + 10px) calc(var(--bottom-space, 0px) + 12px);
+  padding-block: calc(var(--bar) + 10px) max(calc(var(--bottom-space, 0px) + 12px), var(--bottom-hold, 0px));
 }
 .doc-text ::selection {
   background: var(--part-tint);

@@ -1,4 +1,5 @@
 import { EditorView, tooltips, ViewPlugin } from '@codemirror/view'
+import { holdBottomSpace } from './parts/bottomHold'
 import { barSpace } from './parts/pageSize'
 import { cellDrawing } from './text/presentation'
 
@@ -19,12 +20,15 @@ export function clearance(spacer: HTMLElement) {
     // The menus of an open cell can use all the room of its note.
     cellDrawing.of(({ note }) => tooltips({ tooltipSpace: () => space(note) })),
     ViewPlugin.define((view) => {
+      const release = holdBottomSpace(view.scrollDOM, view.contentDOM, () => view.requestMeasure())
       const visibleEnd = () => view.scrollDOM.getBoundingClientRect().bottom - bottom
       // Where the visible text ends. The first call of the observer tells.
       let floor = -Infinity
       const observer = new ResizeObserver(() => {
         const previous = floor
+        const previousBottom = bottom
         bottom = spacer.clientHeight
+        if (bottom !== previousBottom) view.requestMeasure()
         floor = visibleEnd()
         // The keyboard or a growing chat bar would cover the caret.
         if (!view.hasFocus || floor >= previous) return
@@ -35,7 +39,12 @@ export function clearance(spacer: HTMLElement) {
       })
       observer.observe(spacer)
       observer.observe(view.scrollDOM)
-      return { destroy: () => observer.disconnect() }
+      return {
+        destroy: () => {
+          observer.disconnect()
+          release()
+        },
+      }
     }),
   ]
   return { extension, bottom: () => bottom }

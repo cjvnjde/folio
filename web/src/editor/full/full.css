@@ -115,7 +115,7 @@
 .full-pages > div {
   width: max-content;
   min-width: 100%;
-  padding: calc(var(--bar) + 10px) 12px calc(var(--bottom-space, 0px) + 12px);
+  padding: calc(var(--bar) + 10px) 12px max(calc(var(--bottom-space, 0px) + 12px), var(--bottom-hold, 0px));
 }
 /* What the viewer of PDF.js needs of its own styles, which bring along a whole app. */
 .full-pages .page {

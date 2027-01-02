@@ -82,7 +82,8 @@
   min-width: 0;
   max-width: var(--measure, 800px);
   flex: 1 1 0;
-  padding: calc(var(--ed-top) + var(--ed-title-height, 0px) + 16px) 0 calc(var(--bottom-space, 96px) + 48px);
+  padding: calc(var(--ed-top) + var(--ed-title-height, 0px) + 16px) 0
+    max(calc(var(--bottom-space, 96px) + 48px), var(--bottom-hold, 0px));
   caret-color: var(--fg);
 }
 /* Text and every kind of block start and end at the same edges. */
