@@ -960,6 +960,14 @@
     text-decoration-color: currentColor;
   }
 }
+/* Explicit text colors override callout, link, strikethrough, and completed colors on the same or nested span. */
+.folio-text .cm-line .folio-TextColor,
+.folio-text
+  .cm-line
+  .folio-TextColor
+  :is(.callout-label, .folio-completed, .folio-Strikethrough, .folio-link) {
+  color: var(--ink, inherit);
+}
 /* A link to a source. It says where the text comes from, and must not catch the eye before it. */
 :is(.folio-text, .fr-widget, .ai-markdown) .source-label {
   /* The icon stays beside the name. */

@@ -80,7 +80,14 @@ function marks(tree: Tree, doc: Text, from: number, to: number, message: boolean
       else if (inlineMarks.has(name) || name === 'CodeMark' || name === 'TableDelimiter')
         escape = Array.from({ length: b - a }, (_, i) => a + i)
       else if (name === 'NoteComment') escape = [a, a + 1]
-      else if (name === 'UnderlineMark' || name === 'InlineMath' || hiddenText.has(name)) escape = [a]
+      else if (
+        name === 'UnderlineMark' ||
+        name === 'TextColorMark' ||
+        name === 'HighlightColorMark' ||
+        name === 'InlineMath' ||
+        hiddenText.has(name)
+      )
+        escape = [a]
       // A link that is typed becomes one. In a message, "[[Note]]" is only text.
       else if (name === 'LinkMark' && message && !linkUrl(ref.node.parent!)) return
       else if (name === 'LinkMark') escape = []

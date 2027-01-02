@@ -157,6 +157,50 @@ describe('alignFormat', () => {
     const state = makeState(text, 4)
     expect(state.update(alignFormat(state, 'center')).state.doc.toString()).toBe(text)
   })
+
+  it('centers and unwraps standalone images, tables, callouts, fences, and underlined headings cleanly', () => {
+    // Standalone image
+    const img = makeState('![photo](pic.png)', 0, 17)
+    const centeredImg = img.update(alignFormat(img, 'center')).state
+    expect(centeredImg.doc.toString()).toBe('<div align="center">\n\n![photo](pic.png)\n\n</div>')
+    expect(centeredImg.update(alignFormat(centeredImg, 'left')).state.doc.toString()).toBe(
+      '![photo](pic.png)',
+    )
+
+    // Text + image + text together
+    const mixed = makeState('Caption\n\n![photo](pic.png)\n\nNote', 0, 32)
+    expect(mixed.update(alignFormat(mixed, 'center')).state.doc.toString()).toBe(
+      '<div align="center">\n\nCaption\n\n![photo](pic.png)\n\nNote\n\n</div>',
+    )
+
+    // Markdown table stays whole
+    const table = '| a | b |\n| --- | --- |\n| 1 | 2 |'
+    const tState = makeState(table, 2)
+    expect(tState.update(alignFormat(tState, 'center')).state.doc.toString()).toBe(
+      `<div align="center">\n\n${table}\n\n</div>`,
+    )
+
+    // Callout stays whole
+    const callout = '> [!NOTE] Title\n> Body line'
+    const cState = makeState(callout, 18)
+    expect(cState.update(alignFormat(cState, 'right')).state.doc.toString()).toBe(
+      `<div align="right">\n\n${callout}\n\n</div>`,
+    )
+
+    // Underlined heading stays attached to its underline
+    const setext = 'Heading\n======='
+    const uState = makeState(setext, 3)
+    expect(uState.update(alignFormat(uState, 'center')).state.doc.toString()).toBe(
+      `<div align="center">\n\n${setext}\n\n</div>`,
+    )
+
+    // Inline color and highlight survive alignment wrapping and unwrapping unchanged
+    const colored = '<mark style="background:#dcebff"><span style="color:#c43343">Alert</span></mark>'
+    const colState = makeState(colored, 40)
+    const centeredCol = colState.update(alignFormat(colState, 'center')).state
+    expect(centeredCol.doc.toString()).toBe(`<div align="center">\n\n${colored}\n\n</div>`)
+    expect(centeredCol.update(alignFormat(centeredCol, 'left')).state.doc.toString()).toBe(colored)
+  })
 })
 
 describe('alignment editing guards', () => {

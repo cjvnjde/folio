@@ -10,12 +10,30 @@ export interface Heading {
 export function headings(text: string): Heading[] {
   const items: Heading[] = []
   const slug = headingSlugs()
-  markdownSupport.language.parser.parse(text).iterate({
+  const tree = markdownSupport.language.parser.parse(text)
+  tree.iterate({
     enter(node) {
       const match = /^(?:ATX|Setext)Heading([1-6])$/.exec(node.name)
       if (!match) return
-      const title = text
-        .slice(node.from, node.to)
+      // Strip inline color/highlight markup tags so the outline and anchor slugs stay readable.
+      let raw = ''
+      let cursor = node.from
+      tree.iterate({
+        from: node.from,
+        to: node.to,
+        enter(inner) {
+          if (
+            inner.name !== 'TextColorMark' &&
+            inner.name !== 'HighlightColorMark' &&
+            inner.name !== 'HighlightMark'
+          )
+            return
+          if (inner.from > cursor) raw += text.slice(cursor, inner.from)
+          cursor = Math.max(cursor, inner.to)
+        },
+      })
+      raw += text.slice(cursor, node.to)
+      const title = raw
         .replace(/^#{1,6}[ \t]+/, '')
         .replace(/[ \t]+#+[ \t]*$/, '')
         .replace(/\r?\n[=-]+\s*$/, '')

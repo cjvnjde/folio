@@ -13,6 +13,8 @@ import {
   type HighlightColorId,
   type TextColorId,
 } from '../../markdown/textColors'
+import { isDictated } from '../../vault/dictated'
+import { linkTarget } from '../../vault/links'
 import { titleAt } from '../folding/folds'
 import { formatting, type InlineSpan } from '../text/presentation'
 import { treeTo } from '../text/syntax'
@@ -81,13 +83,20 @@ function selectedRange(state: EditorState): Span {
       from = next.to
     for (
       let next = edge(live.hidden, from, true);
-      next && next.guard !== 'prefix' && next.guard.from === from && to <= next.guard.end;
+      next &&
+      next.guard !== 'prefix' &&
+      next.to <= to &&
+      ((next.guard.from === from && to <= next.guard.end) || next.guard.end === from);
       next = edge(live.hidden, from, true)
     )
       from = next.to
     for (
       let prev = edge(live.hidden, to, false);
-      prev && prev.guard !== 'prefix' && prev.guard.to === to && from >= prev.guard.start;
+      from < to &&
+      prev &&
+      prev.guard !== 'prefix' &&
+      prev.from >= from &&
+      ((prev.guard.to === to && from >= prev.guard.start) || prev.guard.start === to);
       prev = edge(live.hidden, to, false)
     )
       to = prev.from
@@ -184,14 +193,13 @@ function selectedTargets(state: EditorState): BlockTarget[] {
   })
   if (blocks) return targets
   add(null, from, to)
-  return targets.flatMap(({ span }) => {
+  return targets.flatMap(({ span }): BlockTarget[] => {
     const node = treeTo(state, span.to).resolveInner(span.from, 1)
     const cell = enclosing(node, (name) => name === 'TableCell')
     if (cell && span.to <= cell.to) return [{ container: cell, span: expandAtomic(cell, span) }]
     const block = enclosing(node, hasOwnLines)
-    const inside =
-      !block || (block.from < span.from && span.to < block.to && !/^(?:Table|Frontmatter)$/.test(block.name))
-    return inside ? [{ container: block, span }] : []
+    // Never inject color/highlight HTML inside code blocks, display math, HTML blocks, or frontmatter.
+    return block ? [] : [{ container: null, span }]
   })
 }
 
@@ -216,6 +224,24 @@ interface Segment {
   text: string
   styles: Styles
   selected: boolean
+  /** Media embeds, images, footnotes, and dictated marks that should not be wrapped in color/highlight. */
+  unstyleable?: boolean
+}
+
+function isUnstyleable(state: EditorState, node: SyntaxNode): boolean {
+  const { name } = node
+  if (name === 'Image' || name === 'WikiEmbed' || name === 'Footnote' || name === 'QuoteMark') return true
+  if (name === 'HTMLTag') return /^<img\b/i.test(state.sliceDoc(node.from, node.to))
+  if (name === 'Link') {
+    const url = linkUrl(node)
+    const marks = node.getChildren('LinkMark')
+    if (url && marks.length >= 2) {
+      const label = state.sliceDoc(marks[0].to, marks[1].from)
+      const path = linkTarget(state.sliceDoc(url.from, url.to), false)
+      return isDictated(label, path)
+    }
+  }
+  return false
 }
 
 /**
@@ -233,11 +259,11 @@ function decompose(
   const { doc } = state
   const segments: Segment[] = []
 
-  function pushText(from: number, to: number, styles: Styles, atomic: boolean) {
+  function pushText(from: number, to: number, styles: Styles, atomic: boolean, unstyleable = false) {
     if (from >= to) return
     if (atomic) {
       const selected = from >= selFrom && to <= selTo
-      segments.push({ text: doc.sliceString(from, to), styles: { ...styles }, selected })
+      segments.push({ text: doc.sliceString(from, to), styles: { ...styles }, selected, unstyleable })
       return
     }
     const cuts = [from, to]
@@ -287,7 +313,7 @@ function decompose(
           walk(child, label.from, label.to, styles)
           pushText(label.to, child.to, styles, true)
         } else {
-          pushText(cFrom, cTo, styles, true)
+          pushText(cFrom, cTo, styles, true, isUnstyleable(state, child))
         }
       }
       cursor = cTo
@@ -305,7 +331,7 @@ function findScope(
   container: SyntaxNode,
   from: number,
   to: number,
-  layer?: Layer,
+  styleKey?: StyleKey,
 ): { root: SyntaxNode; scopeFrom: number; scopeTo: number } {
   // If selection is strictly inside a Link label, scope stays inside that label.
   let root: SyntaxNode = container
@@ -324,11 +350,11 @@ function findScope(
     for (let child = root.firstChild; child; child = child.nextSibling) {
       if (!isSplittable(child.name)) continue
       const overlaps = child.from < scopeTo && child.to > scopeFrom
-      const adjacentSameLayer =
-        layer !== undefined &&
-        isLayerNode(layer, child.name) &&
+      const adjacentSameStyle =
+        styleKey !== undefined &&
+        NODE_TO_STYLE[child.name] === styleKey &&
         (child.to === scopeFrom || child.from === scopeTo)
-      if (!overlaps && !adjacentSameLayer) continue
+      if (!overlaps && !adjacentSameStyle) continue
       if (child.from < scopeFrom) {
         scopeFrom = child.from
         grew = true
@@ -404,10 +430,10 @@ function serializeSegments(segments: Segment[], depth = 0): Serialized {
       continue
     }
 
-    // Keep separating spaces outside opening/closing marks so Markdown emphasis and
-    // split color/highlight runs stay valid and clean.
-    const leadLen = /^[ \t]*/.exec(inner.text)![0].length
-    const trailLen = /[ \t]*$/.exec(inner.text)![0].length
+    // Keep separating spaces and line breaks outside opening/closing marks so Markdown
+    // emphasis, quote/callout line breaks, and split color/highlight runs stay valid.
+    const leadLen = /^[ \t\n]*/.exec(inner.text)![0].length
+    const trailLen = /[ \t\n]*$/.exec(inner.text)![0].length
     const lead = inner.text.slice(0, leadLen)
     const body = inner.text.slice(leadLen, inner.text.length - trailLen)
     const trail = inner.text.slice(inner.text.length - trailLen)
@@ -465,7 +491,7 @@ export function activeColors(state: EditorState): ActiveColors {
       const { root, scopeFrom, scopeTo } = findScope(state, container, span.from, span.to)
       const segments = decompose(state, root, scopeFrom, scopeTo, span.from, span.to)
       for (const seg of segments) {
-        if (!seg.selected || !seg.text.trim()) continue
+        if (!seg.selected || seg.unstyleable || !seg.text.trim()) continue
         const val = colorValue(layer, seg.styles[layer])
         if (found === undefined) found = val
         else if (found !== val) return null
@@ -477,9 +503,9 @@ export function activeColors(state: EditorState): ActiveColors {
   return { text: readLayer('text'), highlight: readLayer('highlight') }
 }
 
-function applyLayerToTarget(
+function applyStyleToTarget(
   state: EditorState,
-  layer: Layer,
+  key: StyleKey,
   delimiters: Delimiters | null,
   target: BlockTarget,
 ): { change?: ChangeSpec; selFrom?: number; selTo?: number } {
@@ -499,12 +525,12 @@ function applyLayerToTarget(
     }
   }
 
-  const { root, scopeFrom, scopeTo } = findScope(state, container, from, to, layer)
+  const { root, scopeFrom, scopeTo } = findScope(state, container, from, to, key)
   const segments = decompose(state, root, scopeFrom, scopeTo, from, to)
   for (const seg of segments) {
-    if (!seg.selected) continue
-    if (delimiters) seg.styles[layer] = delimiters
-    else delete seg.styles[layer]
+    if (!seg.selected || seg.unstyleable) continue
+    if (delimiters) seg.styles[key] = delimiters
+    else delete seg.styles[key]
   }
   const result = serializeSegments(segments)
   const original = state.sliceDoc(scopeFrom, scopeTo)
@@ -514,6 +540,54 @@ function applyLayerToTarget(
     change: { from: scopeFrom, to: scopeTo, insert: result.text },
     selFrom: scopeFrom + (result.selStart ?? 0),
     selTo: scopeFrom + (result.selEnd ?? result.text.length),
+  }
+}
+
+function applyStyleToTargets(
+  state: EditorState,
+  key: StyleKey,
+  delimiters: Delimiters | null,
+  targets: readonly BlockTarget[],
+): TransactionSpec {
+  if (!targets.length) return {}
+
+  if (targets.length === 1) {
+    const edit = applyStyleToTarget(state, key, delimiters, targets[0])
+    if (!edit.change) return {}
+    const changes = state.changes(edit.change)
+    return {
+      changes,
+      selection: EditorSelection.single(edit.selFrom!, edit.selTo),
+    }
+  }
+
+  const changesList: ChangeSpec[] = []
+  let delta = 0
+  let firstSelFrom: number | null = null
+  let lastSelTo: number | null = null
+  for (let i = 0; i < targets.length; i++) {
+    const edit = applyStyleToTarget(state, key, delimiters, targets[i])
+    if (!edit.change) continue
+    changesList.push(edit.change)
+    if (i === 0 && edit.selFrom !== undefined) firstSelFrom = edit.selFrom + delta
+    if (i === targets.length - 1 && edit.selTo !== undefined) lastSelTo = edit.selTo + delta
+    if (
+      !Array.isArray(edit.change) &&
+      'from' in edit.change &&
+      'to' in edit.change &&
+      'insert' in edit.change
+    ) {
+      const insertLen = typeof edit.change.insert === 'string' ? edit.change.insert.length : 0
+      delta += insertLen - ((edit.change.to ?? edit.change.from) - edit.change.from)
+    }
+  }
+  if (!changesList.length) return {}
+  const changes = state.changes(changesList)
+  const fallbackFrom = changes.mapPos(targets[0].span.from, 1)
+  const fallbackTo = changes.mapPos(targets.at(-1)!.span.to, -1)
+  return {
+    changes,
+    selection: EditorSelection.single(firstSelFrom ?? fallbackFrom, lastSelTo ?? fallbackTo),
   }
 }
 
@@ -533,10 +607,12 @@ function applyLayer(
   // Collapsed caret: recolor/unwrap enclosing span of this layer, or insert empty tags.
   if (main.empty) {
     const pos = selectedRange(state).from
+    const at = treeTo(state, pos).resolveInner(pos, 1)
+    if (!enclosing(at, (name) => name === 'TableCell') && enclosing(at, hasOwnLines)) return {}
     const outer = enclosingLayerAtCaret(state, layer, pos)
     if (outer?.firstChild && outer.lastChild) {
       const container = enclosing(outer, (name) => isTextBlock(name) || name === 'TableCell')
-      const edit = applyLayerToTarget(state, layer, effective, {
+      const edit = applyStyleToTarget(state, layer, effective, {
         container,
         span: { from: outer.firstChild.to, to: outer.lastChild.from },
       })
@@ -552,48 +628,81 @@ function applyLayer(
     }
   }
 
+  return applyStyleToTargets(state, layer, effective, selectedTargets(state))
+}
+
+export type InlineStyleFormat = 'bold' | 'italic' | 'underline' | 'strike'
+
+const INLINE_STYLES: Record<InlineStyleFormat, { key: StyleKey; delimiters: Delimiters }> = {
+  bold: { key: 'strong', delimiters: ['**', '**'] },
+  italic: { key: 'emphasis', delimiters: ['*', '*'] },
+  underline: { key: 'underline', delimiters: ['<u>', '</u>'] },
+  strike: { key: 'strike', delimiters: ['~~', '~~'] },
+}
+
+const isColorOrHighlightNode = (name: string) =>
+  name === 'TextColor' || name === 'HighlightColor' || name === 'Highlight'
+
+/** Whether the current non-empty selection sits inside or overlaps any color or highlight span. */
+export function touchesColorOrHighlight(state: EditorState): boolean {
+  const { from, to } = selectedRange(state)
+  if (from >= to) return false
+  const tree = treeTo(state, to)
+  for (let node: SyntaxNode | null = tree.resolve(from, 1); node; node = node.parent) {
+    if (node.from < to && node.to > from && isColorOrHighlightNode(node.name)) return true
+  }
+  let found = false
+  tree.iterate({
+    from,
+    to,
+    enter({ name, from: a, to: b }) {
+      if (a < to && b > from && isColorOrHighlightNode(name)) {
+        found = true
+        return false
+      }
+    },
+  })
+  return found
+}
+
+function hasInlineStyle(state: EditorState, targets: readonly BlockTarget[], key: StyleKey): boolean {
+  let sawText = false
+  for (const { container, span } of targets) {
+    if (!container) return false
+    const { root, scopeFrom, scopeTo } = findScope(state, container, span.from, span.to)
+    const segments = decompose(state, root, scopeFrom, scopeTo, span.from, span.to)
+    for (const seg of segments) {
+      if (!seg.selected || seg.unstyleable || !seg.text.trim()) continue
+      sawText = true
+      if (!seg.styles[key]) return false
+    }
+  }
+  return sawText
+}
+
+/** Active bold/italic/underline/strike formats across a selection that touches color or highlight spans. */
+export function activeColorInlineFormats(state: EditorState): Set<InlineStyleFormat> {
   const targets = selectedTargets(state)
-  if (state.facet(formatting) && !targets.length) return {}
+  const active = new Set<InlineStyleFormat>()
+  if (!targets.length) return active
+  for (const [kind, { key }] of Object.entries(INLINE_STYLES) as [
+    InlineStyleFormat,
+    { key: StyleKey; delimiters: Delimiters },
+  ][]) {
+    if (hasInlineStyle(state, targets, key)) active.add(kind)
+  }
+  return active
+}
+
+/** Toggles bold/italic/underline/strike cleanly across or inside color and highlight spans. */
+export function inlineStyleWithColor(state: EditorState, kind: InlineStyleFormat): TransactionSpec {
+  const { main } = state.selection
+  if (titleAt(state, main.from) || titleAt(state, main.to)) return {}
+  const targets = selectedTargets(state)
   if (!targets.length) return {}
-
-  if (targets.length === 1) {
-    const edit = applyLayerToTarget(state, layer, effective, targets[0])
-    if (!edit.change) return {}
-    const changes = state.changes(edit.change)
-    return {
-      changes,
-      selection: EditorSelection.single(edit.selFrom!, edit.selTo),
-    }
-  }
-
-  const changesList: ChangeSpec[] = []
-  let delta = 0
-  let selFrom: number | null = null
-  let selTo: number | null = null
-  for (const target of targets) {
-    const edit = applyLayerToTarget(state, layer, effective, target)
-    if (!edit.change) continue
-    changesList.push(edit.change)
-    if (selFrom === null && edit.selFrom !== undefined) selFrom = edit.selFrom + delta
-    if (edit.selTo !== undefined) selTo = edit.selTo + delta
-    if (
-      !Array.isArray(edit.change) &&
-      'from' in edit.change &&
-      'to' in edit.change &&
-      'insert' in edit.change
-    ) {
-      const insertLen = typeof edit.change.insert === 'string' ? edit.change.insert.length : 0
-      delta += insertLen - ((edit.change.to ?? edit.change.from) - edit.change.from)
-    }
-  }
-  if (!changesList.length) return {}
-  const changes = state.changes(changesList)
-  const fallbackFrom = changes.mapPos(targets[0].span.from, 1)
-  const fallbackTo = changes.mapPos(targets.at(-1)!.span.to, -1)
-  return {
-    changes,
-    selection: EditorSelection.single(selFrom ?? fallbackFrom, selTo ?? fallbackTo),
-  }
+  const { key, delimiters } = INLINE_STYLES[kind]
+  const effective = hasInlineStyle(state, targets, key) ? null : delimiters
+  return applyStyleToTargets(state, key, effective, targets)
 }
 
 /** Applies or clears an inline text color across the current selection. */
@@ -608,4 +717,46 @@ export function highlightColorFormat(
   toggle = true,
 ): TransactionSpec {
   return applyLayer(state, 'highlight', id, id === 'none' ? null : highlightColorDelimiters(id), toggle)
+}
+
+/**
+ * Cleanly removes an enclosing inline style (bold/italic/underline/strike) from a partial
+ * sub-range when nested spans (such as color or highlight) would otherwise be crossed.
+ */
+export function splitInlineStyle(
+  state: EditorState,
+  outer: SyntaxNode,
+  styleKey: Extract<StyleKey, 'strong' | 'emphasis' | 'underline' | 'strike'>,
+  from: number,
+  to: number,
+): TransactionSpec | null {
+  let crossed = false
+  treeTo(state, outer.to).iterate({
+    from: outer.from,
+    to: outer.to,
+    enter({ node }) {
+      if (node.from === outer.from && node.to === outer.to) return
+      if (!isSplittable(node.name)) return
+      if ((node.from < from && from < node.to) || (node.from < to && to < node.to)) crossed = true
+    },
+  })
+  if (!crossed) return null
+  const container = enclosing(outer, (name) => isTextBlock(name) || name === 'TableCell')
+  if (!container) return null
+  const { root, scopeFrom, scopeTo } = findScope(state, container, outer.from, outer.to)
+  const segments = decompose(state, root, scopeFrom, scopeTo, from, to)
+  for (const seg of segments) {
+    if (seg.selected) delete seg.styles[styleKey]
+  }
+  const result = serializeSegments(segments)
+  const original = state.sliceDoc(scopeFrom, scopeTo)
+  if (result.text === original) return {}
+  const changes = state.changes({ from: scopeFrom, to: scopeTo, insert: result.text })
+  return {
+    changes,
+    selection: EditorSelection.single(
+      scopeFrom + (result.selStart ?? 0),
+      scopeFrom + (result.selEnd ?? result.text.length),
+    ),
+  }
 }

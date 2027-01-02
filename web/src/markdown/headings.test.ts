@@ -18,6 +18,16 @@ it('takes no line of an equation for a heading', () => {
   expect(headings('# One\n$$\nE\n=\nmc^2\n$$\n## Two').map((h) => h.title)).toEqual(['One', 'Two'])
 })
 
+it('strips inline text color and highlight tags from heading titles and slugs', () => {
+  const found = headings(
+    '# <span style="color:#c43343">Summary</span>\n\n## ==Important== <mark style="background:#dcebff">Note</mark>\n',
+  )
+  expect(found.map((h) => [h.title, h.slug])).toEqual([
+    ['Summary', 'summary'],
+    ['Important Note', 'important-note'],
+  ])
+})
+
 describe('the part of a note that a link leads to', () => {
   const text = '# First part\n\nSome words ^one\n\n## Second *part*\n\nx^two ^two\n\n## C# basics\n'
   it.each([

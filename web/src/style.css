@@ -169,25 +169,32 @@ mark {
   -webkit-box-decoration-break: clone;
 }
 .folio-ink-gray {
-  color: var(--ink-gray);
+  --ink: var(--ink-gray);
+  color: var(--ink);
 }
 .folio-ink-red {
-  color: var(--ink-red);
+  --ink: var(--ink-red);
+  color: var(--ink);
 }
 .folio-ink-orange {
-  color: var(--ink-orange);
+  --ink: var(--ink-orange);
+  color: var(--ink);
 }
 .folio-ink-yellow {
-  color: var(--ink-yellow);
+  --ink: var(--ink-yellow);
+  color: var(--ink);
 }
 .folio-ink-green {
-  color: var(--ink-green);
+  --ink: var(--ink-green);
+  color: var(--ink);
 }
 .folio-ink-blue {
-  color: var(--ink-blue);
+  --ink: var(--ink-blue);
+  color: var(--ink);
 }
 .folio-ink-purple {
-  color: var(--ink-purple);
+  --ink: var(--ink-purple);
+  color: var(--ink);
 }
 .folio-hl-gray {
   --mark-bg: var(--hl-gray);

@@ -1,11 +1,13 @@
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { shownSections } from '../folding/folds'
 import { allAlignments } from '../marks/aligned'
 import { isAlignTagLine, type Alignment } from '../text/alignment'
 import { treeTo } from '../text/syntax'
 import { belowHeader } from './headerEdges'
 
-const indivisible = /^(?:FencedCode|CodeBlock|Table|DisplayMath|Blockquote|FrameBlock|FrameCode)$/
+const indivisible =
+  /^(?:FencedCode|CodeBlock|Table|DisplayMath|Blockquote|FrameBlock|FrameCode|SetextHeading[12])$/
 
 function enclosingBlock(node: SyntaxNode | null) {
   let found: SyntaxNode | null = null
@@ -40,6 +42,25 @@ function targetLines(state: EditorState): { first: number; last: number } | null
     if (!block) continue
     first = Math.min(first, doc.lineAt(block.from).number)
     last = Math.max(last, doc.lineAt(block.to).number)
+  }
+
+  // Never split a collapsible <details> block by wrapping only its opening or closing tag.
+  for (let grew = true; grew;) {
+    grew = false
+    for (const { section } of shownSections(state)) {
+      if (!section.details) continue
+      const sFirst = doc.lineAt(section.from).number
+      const sLast = doc.lineAt(section.to).number
+      const bodyFirst = doc.lineAt(section.details.body).number
+      const bodyLast = doc.lineAt(section.details.end).number
+      const strictlyInBody = first >= bodyFirst && last <= bodyLast
+      const overlaps = first <= sLast && last >= sFirst
+      if (overlaps && !strictlyInBody && (first > sFirst || last < sLast)) {
+        first = Math.min(first, sFirst)
+        last = Math.max(last, sLast)
+        grew = true
+      }
+    }
   }
   return first <= last ? { first, last } : null
 }

@@ -22,7 +22,16 @@ import { sectionTags, titleAt } from '../folding/folds'
 import { alignmentTags } from '../marks/aligned'
 import type { Alignment } from '../text/alignment'
 import { alignFormat, currentAlignment } from './alignFormat'
-import { activeColors, highlightColorFormat, textColorFormat } from './colorFormat'
+import {
+  activeColorInlineFormats,
+  activeColors,
+  highlightColorFormat,
+  inlineStyleWithColor,
+  splitInlineStyle,
+  textColorFormat,
+  touchesColorOrHighlight,
+  type InlineStyleFormat,
+} from './colorFormat'
 import { belowHeader } from './headerEdges'
 import { editLink, linkActions, linkEditor, linkTools } from '../marks/linkEditor'
 import { shiftChildren, shiftLines, type Shifts } from './listIndent'
@@ -284,17 +293,25 @@ function selectedText(state: EditorState) {
       next = edge(live.hidden, from, true)
     )
       from = next.to
-    // If the browser included just one invisible delimiter, keep it with
-    // its partner outside the selection rather than creating crossed spans.
+    // If the browser included just one invisible delimiter (or an adjacent span's
+    // closing/opening mark at the selection edge), keep it outside the selection
+    // rather than creating crossed or mis-scoped spans.
     for (
       let next = edge(live.hidden, from, true);
-      next && next.guard !== 'prefix' && next.guard.from === from && to <= next.guard.end;
+      next &&
+      next.guard !== 'prefix' &&
+      next.to <= to &&
+      ((next.guard.from === from && to <= next.guard.end) || next.guard.end === from);
       next = edge(live.hidden, from, true)
     )
       from = next.to
     for (
       let prev = edge(live.hidden, to, false);
-      prev && prev.guard !== 'prefix' && prev.guard.to === to && from >= prev.guard.start;
+      from < to &&
+      prev &&
+      prev.guard !== 'prefix' &&
+      prev.from >= from &&
+      ((prev.guard.to === to && from >= prev.guard.start) || prev.guard.start === to);
       prev = edge(live.hidden, to, false)
     )
       to = prev.from
@@ -383,12 +400,18 @@ function stylesOf(state: EditorState, { from, to }: Span) {
   return found
 }
 
+const isInlineStyleFormat = (kind: keyof typeof spans): kind is InlineStyleFormat =>
+  kind === 'bold' || kind === 'italic' || kind === 'underline' || kind === 'strike'
+
 // The styles a button would take off the selected text again.
 export function activeFormats(state: EditorState): Format[] {
   const found = selectedTexts(state).map((text) => stylesOf(state, text))
   if (!found.length) return []
+  const colorInline = touchesColorOrHighlight(state) ? activeColorInlineFormats(state) : null
   return (Object.keys(spans) as (keyof typeof spans)[]).filter((kind) =>
-    found.every((names) => names.has(spans[kind][0])),
+    colorInline && isInlineStyleFormat(kind)
+      ? colorInline.has(kind)
+      : found.every((names) => names.has(spans[kind][0])),
   )
 }
 
@@ -397,6 +420,8 @@ function inlineFormat(state: EditorState, kind: keyof typeof spans): Transaction
   const { main } = state.selection
   // The title of a collapsible block is HTML, which has no Markdown styles.
   if (titleAt(state, main.from) || titleAt(state, main.to)) return {}
+  if (!main.empty && isInlineStyleFormat(kind) && touchesColorOrHighlight(state))
+    return inlineStyleWithColor(state, kind)
   const texts = selectedTexts(state, kind)
   if (live && !texts.length && !main.empty) return {}
   if (kind === 'link' && live) return { effects: editLink.of(linkTools(state, live, texts)) }
@@ -451,6 +476,18 @@ function textFormat(state: EditorState, kind: keyof typeof spans, { from, to }: 
           selection: EditorSelection.single(node.from, node.from + b - a),
         }
       } else if (live && a <= from && to <= b) {
+        const splitKey =
+          kind === 'bold'
+            ? 'strong'
+            : kind === 'italic'
+              ? 'emphasis'
+              : kind === 'underline'
+                ? 'underline'
+                : kind === 'strike'
+                  ? 'strike'
+                  : null
+        const nested = splitKey && splitInlineStyle(state, node, splitKey, from, to)
+        if (nested) return nested
         // Split a run around the selected words, keeping separating spaces
         // outside the delimiters so the remaining spans still parse.
         const before = doc.sliceString(a, from),

@@ -201,6 +201,9 @@ it('renders aligned blocks and safe inline colors in embedded notes while reject
     '</div>',
     '',
     'Some <span style="color:#c43343">red</span>, <mark style="background:#dcebff">blue</mark>, <span style="color:#123456">hex</span>, and <span style="color:red;position:fixed">bad</span> text.',
+    '',
+    '> [!NOTE] <span style="color:#c43343">Red callout title</span>',
+    '> Body line',
   ].join('\n')
   const { view } = await openNote('![[Styled]]', {
     ...props,
@@ -222,4 +225,7 @@ it('renders aligned blocks and safe inline colors in embedded notes while reject
 
   const mark = shown.querySelector<HTMLElement>('mark.folio-hl-blue')
   expect(mark?.textContent).toBe('blue')
+
+  const calloutRed = shown.querySelector<HTMLElement>('.callout-label .folio-ink-red')
+  expect(calloutRed?.textContent).toBe('Red callout title')
 })

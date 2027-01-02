@@ -1,4 +1,5 @@
-import type { EditorState } from '@codemirror/state'
+import { insertNewlineAndIndent } from '@codemirror/commands'
+import type { EditorState, Transaction } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { markdownSupport } from '../../markdown/grammar'
 import { plainText } from '../../markdown/plain'
@@ -11,9 +12,10 @@ import {
   textColorId,
 } from '../../markdown/textColors'
 import { formatting } from '../text/presentation'
-import { editorState, show } from '../testing/testState'
+import { backspace, editorState, show, type as typeAt } from '../testing/testState'
 import { activeColors, highlightColorFormat, textColorFormat } from './colorFormat'
-import { formatSelection } from './format'
+import { continueMarkdown } from './enter'
+import { activeFormats, formatSelection } from './format'
 
 function visible(state: EditorState) {
   let pos = 0
@@ -249,5 +251,201 @@ describe('inline highlight color formatting', () => {
       text: '',
       highlight: null,
     })
+  })
+})
+
+describe('selections across images, blocks, formatting, and special syntax', () => {
+  it('never wraps standalone images, inline images, audio embeds, footnotes, or dictated links', () => {
+    expect(applyText('‸![photo](pic.png)‸', 'red')).toBe('‸![photo](pic.png)‸')
+    expect(applyText('‸![[pic.png]]‸', 'red')).toBe('‸![[pic.png]]‸')
+    expect(applyText('‸<img src="pic.png">‸', 'red')).toBe('‸<img src="pic.png">‸')
+    expect(applyHighlight('‸![photo](pic.png)‸', 'blue')).toBe('‸![photo](pic.png)‸')
+
+    expect(applyText('Before ‸![pic](a.png)‸ after', 'red')).toBe('Before ‸![pic](a.png)‸ after')
+    expect(applyText('Before ‸![[a.mp3]]‸ after', 'red')).toBe('Before ‸![[a.mp3]]‸ after')
+    expect(applyText('‸Before ![pic](a.png) after‸', 'red')).toBe(
+      '<span style="color:#c43343">‸Before</span> ![pic](a.png) <span style="color:#c43343">after‸</span>',
+    )
+    expect(applyText('‸One\n\n![pic](a.png)\n\nTwo‸', 'red')).toBe(
+      '<span style="color:#c43343">‸One</span>\n\n![pic](a.png)\n\n<span style="color:#c43343">Two‸</span>',
+    )
+    expect(applyHighlight('‸Claim[^1]‸\n\n[^1]: Note', 'yellow')).toBe('==‸Claim==[^1]‸\n\n[^1]: Note')
+    expect(applyText('‸Hello world [Dictated 0:28](Talk.m4a)‸', 'red')).toBe(
+      '<span style="color:#c43343">‸Hello world</span> [Dictated 0:28](Talk.m4a)‸',
+    )
+  })
+
+  it('does not inject HTML into fenced code blocks, display math, or YAML frontmatter', () => {
+    expect(applyText('```js\nconst ‸x = 1‸\n```', 'red')).toBe('```js\nconst ‸x = 1‸\n```')
+    expect(applyText('```js\nconst x‸ = 1\n```', 'red')).toBe('```js\nconst x‸ = 1\n```')
+    expect(applyHighlight('$$\n‸x^2‸\n$$', 'yellow')).toBe('$$\n‸x^2‸\n$$')
+    expect(applyText('---\ntitle: ‸Note‸\n---\n\nBody', 'blue')).toBe('---\ntitle: ‸Note‸\n---\n\nBody')
+  })
+
+  it('un-bolds and un-underlines partial ranges inside nested color and highlight without breaking HTML', () => {
+    const boldNested = editorState(
+      '**<mark style="background:#dcebff"><span style="color:#c43343">‸colored‸ highlight</span></mark>**',
+    )
+    const unbolded = boldNested.update(formatSelection(boldNested, 'bold')).state
+    expect(show(unbolded)).toBe(
+      '<mark style="background:#dcebff"><span style="color:#c43343">‸colored‸ **highlight**</span></mark>',
+    )
+    expect(visible(unbolded)).toBe('colored highlight')
+
+    const underNested = editorState('<u><span style="color:#c43343">‸one‸ two</span></u>')
+    const ununder = underNested.update(formatSelection(underNested, 'underline')).state
+    expect(show(ununder)).toBe('<span style="color:#c43343">‸one‸ <u>two</u></span>')
+    expect(visible(ununder)).toBe('one two')
+  })
+
+  it('handles links, headings, lists, checklists, callouts, table cells, aligned blocks, and emoji cleanly', () => {
+    // Inside link label vs crossing link boundary
+    expect(applyText('[hello ‸world‸](https://example.org)', 'red')).toBe(
+      '[hello <span style="color:#c43343">‸world‸</span>](https://example.org)',
+    )
+    expect(applyText('See ‸the [link‸ text](https://example.org)', 'red')).toBe(
+      'See <span style="color:#c43343">‸the [link text](https://example.org)‸</span>',
+    )
+
+    // Headings, lists, checklists, callouts
+    expect(applyText('## ‸Section title‸', 'purple')).toBe(
+      '## <span style="color:#8452a1">‸Section title‸</span>',
+    )
+    expect(applyText('- ‸one\n- [ ] two‸', 'green')).toBe(
+      '- <span style="color:#2f7a4d">‸one</span>\n- [ ] <span style="color:#2f7a4d">two‸</span>',
+    )
+    expect(applyText('> [!NOTE] ‸Title\n> Body line‸', 'orange')).toBe(
+      '> [!NOTE] <span style="color:#c05a17">‸Title</span>\n> <span style="color:#c05a17">Body line‸</span>',
+    )
+
+    // Table cell (never touches pipe delimiters)
+    expect(applyText('| ‸cell text‸ | other |\n| --- | --- |\n| a | b |', 'blue')).toBe(
+      '| <span style="color:#2268bd">‸cell text‸</span> | other |\n| --- | --- |\n| a | b |',
+    )
+
+    // Across alignment wrapper boundary
+    expect(applyText('<div align="center">\n\n‸First\n\n</div>\n\nSecond‸', 'red')).toBe(
+      '<div align="center">\n\n<span style="color:#c43343">‸First</span>\n\n</div>\n\n<span style="color:#c43343">Second‸</span>',
+    )
+
+    // Soft line break inside a paragraph and Unicode emoji
+    const soft = editorState('Line ‸one\nLine‸ two')
+    const softColored = soft.update(textColorFormat(soft, 'red')).state
+    expect(visible(softColored)).toBe('Line one\nLine two')
+    expect(applyText('Hello ‸🚀👨‍👩‍👧‍👦 café‸!', 'blue')).toBe(
+      'Hello <span style="color:#2268bd">‸🚀👨‍👩‍👧‍👦 café‸</span>!',
+    )
+  })
+
+  it('unwraps empty colored spans on Backspace and splits cleanly on Enter', () => {
+    const oneChar = editorState('<span style="color:#c43343">a‸</span>')
+    expect(show(backspace(oneChar))).toBe('‸')
+
+    let split = editorState('<span style="color:#c43343">hello‸world</span>')
+    const dispatch = (tr: Transaction) => (split = tr.state)
+    if (!continueMarkdown({ state: split, dispatch })) insertNewlineAndIndent({ state: split, dispatch })
+    expect(split.doc.toString()).toBe(
+      '<span style="color:#c43343">hello</span>\n<span style="color:#c43343">world</span>',
+    )
+    expect(visible(split)).toBe('hello\nworld')
+  })
+
+  it('toggles bold/italic/underline/strike cleanly at and across touching color and highlight boundaries', () => {
+    const doc =
+      '<mark style="background:#dcebff"><span style="color:#c43343">Hello **bo**</span></mark>**ld text**'
+    const oEnd = doc.indexOf('bo') + 2
+    const closeBold1 = oEnd + 2
+    const closeSpan = closeBold1 + '</span>'.length
+    const closeMark = closeSpan + '</mark>'.length
+    const openBold2 = closeMark + 2
+    const textEnd = doc.indexOf('ld text') + 'ld text'.length
+    const fullEnd = doc.length
+
+    // Selecting "ld text" starting from ANY hidden boundary between "bo" and "ld text" must only un-bold "ld text".
+    for (const from of [oEnd, closeBold1, closeSpan, closeMark, openBold2]) {
+      for (const to of [textEnd, fullEnd]) {
+        const state = editorState(doc.slice(0, from) + '‸' + doc.slice(from, to) + '‸' + doc.slice(to))
+        expect(activeFormats(state)).toEqual(['bold'])
+        const next = state.update(formatSelection(state, 'bold')).state
+        expect(next.doc.toString()).toBe(
+          '<mark style="background:#dcebff"><span style="color:#c43343">Hello **bo**</span></mark>ld text',
+        )
+        expect(visible(next)).toBe('Hello bold text')
+      }
+    }
+
+    // Selecting "bo" ending at ANY hidden boundary between "bo" and "ld text" must only un-bold "bo".
+    const bStart = doc.indexOf('bo')
+    const openBold1 = bStart - 2
+    for (const from of [openBold1, bStart]) {
+      for (const to of [oEnd, closeBold1, closeSpan, closeMark, openBold2]) {
+        const state = editorState(doc.slice(0, from) + '‸' + doc.slice(from, to) + '‸' + doc.slice(to))
+        expect(activeFormats(state)).toEqual(['bold'])
+        const next = state.update(formatSelection(state, 'bold')).state
+        expect(next.doc.toString()).toBe(
+          '<mark style="background:#dcebff"><span style="color:#c43343">Hello bo</span></mark>**ld text**',
+        )
+        expect(visible(next)).toBe('Hello bold text')
+      }
+    }
+
+    // Selecting "bold" across </span></mark> un-bolds both halves cleanly without touching "Hello" or "text".
+    const acrossBold = editorState(
+      '<mark style="background:#dcebff"><span style="color:#c43343">Hello **‸bo**</span></mark>**ld‸ text**',
+    )
+    expect(activeFormats(acrossBold)).toEqual(['bold'])
+    const unboldedWord = acrossBold.update(formatSelection(acrossBold, 'bold')).state
+    expect(unboldedWord.doc.toString()).toBe(
+      '<mark style="background:#dcebff"><span style="color:#c43343">Hello bo</span></mark>ld **text**',
+    )
+    expect(visible(unboldedWord)).toBe('Hello bold text')
+
+    // Selecting "Hello bold text" makes all of it bold first, then toggling Bold again clears bold everywhere.
+    const wholeLine = editorState(
+      '<mark style="background:#dcebff"><span style="color:#c43343">‸Hello **bo**</span></mark>**ld text‸**',
+    )
+    expect(activeFormats(wholeLine)).toEqual([])
+    const allBold = wholeLine.update(formatSelection(wholeLine, 'bold')).state
+    expect(allBold.doc.toString()).toBe(
+      '<mark style="background:#dcebff"><span style="color:#c43343">**Hello bo**</span></mark>**ld text**',
+    )
+    expect(activeFormats(allBold)).toEqual(['bold'])
+    expect(visible(allBold)).toBe('Hello bold text')
+
+    const noneBold = allBold.update(formatSelection(allBold, 'bold')).state
+    expect(noneBold.doc.toString()).toBe(
+      '<mark style="background:#dcebff"><span style="color:#c43343">Hello bo</span></mark>ld text',
+    )
+    expect(activeFormats(noneBold)).toEqual([])
+    expect(visible(noneBold)).toBe('Hello bold text')
+
+    // Crossing a colored span boundary with italic/underline/strike never expands to unselected text.
+    const cross = editorState('<span style="color:#c43343">Hello ‸world</span> and‸ more')
+    const crossedItalic = cross.update(formatSelection(cross, 'italic')).state
+    expect(crossedItalic.doc.toString()).toBe('<span style="color:#c43343">Hello *world*</span> *and* more')
+    expect(visible(crossedItalic)).toBe('Hello world and more')
+    expect(activeFormats(crossedItalic)).toEqual(['italic'])
+
+    // Adjacent bold span outside a colored span merges cleanly instead of producing "****".
+    const adj = editorState('<span style="color:#c43343">‸a</span>b‸**c**')
+    const adjBold = adj.update(formatSelection(adj, 'bold')).state
+    expect(adjBold.doc.toString()).toBe('<span style="color:#c43343">**a**</span>**bc**')
+    expect(visible(adjBold)).toBe('abc')
+  })
+
+  it('keeps multi-paragraph selections spanning both paragraphs when one is already styled', () => {
+    const state = editorState('‸<span style="color:#c43343">First</span>\n\nSecond‸')
+    const next = state.update(textColorFormat(state, 'red')).state
+    expect(next.doc.toString()).toBe(
+      '<span style="color:#c43343">First</span>\n\n<span style="color:#c43343">Second</span>',
+    )
+    expect(visible(next)).toBe('First\n\nSecond')
+    expect(activeColors(next)).toEqual({ text: 'red', highlight: '' })
+  })
+
+  it('keeps literally typed color and highlight HTML tags escaped in Live Preview', () => {
+    let state = editorState('‸')
+    for (const ch of '<span style="color:#c43343">hi</span>') state = typeAt(state, ch)
+    expect(visible(state)).toBe('<span style="color:#c43343">hi</span>')
   })
 })
