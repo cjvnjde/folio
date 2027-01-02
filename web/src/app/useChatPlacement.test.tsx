@@ -139,14 +139,36 @@ it('keeps a chat at the right once a page was opened from it, with a row of thes
   expect(row()).toEqual(['B.md'])
 })
 
-it('brings the chat of a note along only when a page is opened from it', async () => {
-  const { does, stands } = await workspace(address.a)
+it('opens a linked page directly from a chat over its note, without moving the chat to the right', async () => {
+  const { assistant, does, now, stands } = await workspace(address.a)
+  await does(({ onNoteChat }) => onNoteChat('of-a'))
+  expect(now()).toMatchObject({ chatBeside: false, isBelow: true })
+  await does(({ follow }) => follow('B.md'))
+  expect(stands()).toEqual({ page: 'B.md', side: null })
+  expect(now().notes).toBeUndefined()
+  expect(assistant.write).not.toHaveBeenCalled()
+
+  // Direct openBeside (such as from an assistant UI action) behaves the same from bottom mode.
+  await does(({ pages }) => pages.open('A.md'))
+  await does(({ onNoteChat }) => onNoteChat('of-a'))
+  await does(({ openBeside }) => openBeside('C.md'))
+  expect(stands()).toEqual({ page: 'C.md', side: null })
+  expect(now().notes).toBeUndefined()
+  expect(assistant.write).not.toHaveBeenCalled()
+})
+
+it('brings the chat of a note along only when it is in the right panel and a page is opened from it', async () => {
+  const { assistant, does, now, stands } = await workspace(address.a)
+  await does(({ move }) => move!(true))
   await does(({ onNoteChat }) => onNoteChat('of-a'))
   await does(({ pages }) => pages.open('B.md'))
   expect(stands()).toEqual({ page: 'B.md', side: null })
   await does(({ pages }) => pages.open('A.md'))
-  await does(({ openBeside }) => openBeside('B.md'))
+  await does(({ onNoteChat }) => onNoteChat('of-a'))
+  await does(({ follow }) => follow('B.md'))
   expect(stands()).toEqual({ page: 'B.md', beside: 'of-a', side: 'Chat' })
+  expect(now().notes?.map(({ id }) => id)).toEqual(['A.md', 'B.md'])
+  expect(assistant.write).toHaveBeenLastCalledWith('B.md')
 })
 
 it('gives a note its own chat when the owner goes there without the one that was open', async () => {
@@ -279,6 +301,13 @@ it('has only the sheet on a small screen', async () => {
   await does(({ showPanel }) => showPanel())
   expect(now().isCovered).toBe(false)
   expect(stands().side).toBe('Chat')
+
+  // A note chat in the sheet also stays with a note opened from it.
+  await does(({ pages }) => pages.open('A.md'))
+  await does(({ onNoteChat }) => onNoteChat('of-a'))
+  await does(({ follow }) => follow('B.md'))
+  expect(stands()).toEqual({ page: 'B.md', beside: 'of-a', side: null })
+  expect(now().notes?.map(({ id }) => id)).toEqual(['A.md', 'B.md'])
 
   await does(({ show }) => show({ id: 'of-trips', documentId: 'Trips' }))
   expect(now().own).toMatchObject({ id: 'of-trips', goBeside: undefined, goOver: undefined })

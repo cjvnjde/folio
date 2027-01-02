@@ -434,7 +434,7 @@ export default function App({
         if (link.chat) return placement.show(link.chat)
         const { page, anchor, words, from } = link
         if (from === 'chat') {
-          if (!small) keepLinkInPlace(link.element)
+          if (!small && (own || placement.chatBeside)) keepLinkInPlace(link.element)
           placement.follow(page, anchor, words)
         } else if (from === 'note' || !pages.openOver(page, anchor, words)) void open(page, { anchor })
       }}

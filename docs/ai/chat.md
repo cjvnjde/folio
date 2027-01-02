@@ -23,7 +23,7 @@ It works like a note chat; say a note's name, type `@` to choose one, or open on
 
 ## Work on several notes from one chat
 
-Click a link to a note in an answer, and the note opens **beside the chat**. The chat moves to the right and stays there while you go from note to note. This works in every chat, with or without a note.
+From a chat on its own page or in the right panel, click a link to a note in an answer and the note opens **beside the chat**. The chat stays at the right while you go from note to note. A chat floating at the bottom belongs to its note, so clicking a link there simply opens that note.
 
 ![A chat at the right with links to two notes. One of them is open beside it, and a row above has both](../images/chat-notes.webp)
 

@@ -101,9 +101,12 @@ export function useChatPlacement({
     void opened.then((is) => is && letGo())
     assistant.current?.showConversation(documentId, id, opened)
   }
-  /** Opens a page beside a chat, which stays there from now on. */
+  /**
+   * Opens a page beside a chat in the panel, on its own page, or in the sheet. A chat floating
+   * over its note belongs to that note, so links from it simply open the target page.
+   */
   async function openBeside(id: string, place: OpenOptions = {}, chat = shownChat): Promise<boolean> {
-    const stays = chat && (own || !beside) && id !== item?.id
+    const stays = chat && (own || (chatBeside && !beside)) && id !== item?.id
     const before = item?.id
     // A small screen has no place beside a file.
     const alone = small && entries.find((entry) => entry.id === id)?.kind === 'asset'
